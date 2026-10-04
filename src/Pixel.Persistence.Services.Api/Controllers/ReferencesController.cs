@@ -15,8 +15,7 @@ namespace Pixel.Persistence.Services.Api.Controllers
     {
         private readonly ILogger<ReferencesController> logger;
         private readonly IReferencesRepository referencesRepository;
-        private readonly IControlRepository controlsRepository;
-        private readonly IPrefabsRepository prefabsRepository;
+        private readonly IControlRepository controlsRepository;      
 
         /// <summary>
         /// constructor
@@ -24,12 +23,11 @@ namespace Pixel.Persistence.Services.Api.Controllers
         /// <param name="logger"></param>
         /// <param name="projectRepository"></param>
         public ReferencesController(ILogger<ReferencesController> logger, IReferencesRepository referencesRepository, 
-            IControlRepository controlsRepository, IPrefabsRepository prefabsRepository)
+            IControlRepository controlsRepository)
         {
             this.logger = Guard.Argument(logger, nameof(logger)).NotNull().Value;
             this.referencesRepository = Guard.Argument(referencesRepository, nameof(referencesRepository)).NotNull().Value;
-            this.controlsRepository = Guard.Argument(controlsRepository, nameof(controlsRepository)).NotNull().Value;
-            this.prefabsRepository = Guard.Argument(prefabsRepository, nameof(prefabsRepository)).NotNull().Value;
+            this.controlsRepository = Guard.Argument(controlsRepository, nameof(controlsRepository)).NotNull().Value;          
         }
 
         [HttpGet("{projectId}/{projectVersion}")]
@@ -61,24 +59,6 @@ namespace Pixel.Persistence.Services.Api.Controllers
                 return Conflict("Can't add control reference. Control is marked deleted.");
             }
             await this.referencesRepository.AddControlReference(projectId, projectVersion, controlReference);
-            return Ok();
-        }
-
-        [HttpPost("prefabs/{projectId}/{projectVersion}")]
-        public async Task<IActionResult> AddOrUpdatePrefabReference(string projectId, string projectVersion, [FromBody] PrefabReference prefabReference)
-        {
-            var hasExistingReference = await this.referencesRepository.HasPrefabReference(projectId, projectVersion, prefabReference);
-            if (hasExistingReference)
-            {
-                await this.referencesRepository.UpdatePrefabReference(projectId, projectVersion, prefabReference);
-                return Ok();
-            }
-            if (await this.prefabsRepository.IsPrefabDeleted(prefabReference.PrefabId))
-            {
-                logger.LogWarning("Can't add prefab reference to project : {0}, version : {1}. Prefab {@2} is marked deleted.", projectId, projectVersion, prefabReference);
-                return Conflict("Can't add prefab reference. Prefab is marked deleted.");
-            }
-            await this.referencesRepository.AddPrefabReference(projectId, projectVersion, prefabReference);
             return Ok();
         }
 

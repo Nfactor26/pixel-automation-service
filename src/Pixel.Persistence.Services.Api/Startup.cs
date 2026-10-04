@@ -91,8 +91,7 @@ namespace Pixel.Persistence.Services.Api
             services.AddTransient<IPrefabFilesRepository, PrefabFilesRepository>();
             services.AddTransient<ITestFixtureRepository, TestFixtureRepository>();
             services.AddTransient<ITestCaseRepository, TestCaseRepository>();
-            services.AddTransient<ITestDataRepository, TestDataRepository>();           
-            services.AddTransient<IPrefabsRepository, PrefabsRepository>();
+            services.AddTransient<ITestDataRepository, TestDataRepository>();          
             services.AddTransient<ITemplateRepository, TemplateRepository>();
             services.AddTransient<ITemplateHandlerRepository, TemplateHandlerRepository>();
             services.AddTransient<IComposeFilesRepository, ComposeFilesRepository>();
