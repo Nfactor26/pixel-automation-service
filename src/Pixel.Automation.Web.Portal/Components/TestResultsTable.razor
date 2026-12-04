@@ -1,5 +1,5 @@
 ﻿
-<MudTable ServerData="@(new Func<TableState, Task<TableData<TestResultViewModel>>>(GetTestResultsAsync))"
+<MudTable T="TestResultViewModel" ServerData="@(new Func<TableState, CancellationToken, Task<TableData<TestResultViewModel>>>(GetTestResultsAsync))"
           Dense="false" Hover="true" ReadOnly="true" SortLabel="Sort By" Elevation="4" @ref="table">
     <ToolBarContent>
         <MudText Typo="Typo.h6">@TableHeader</MudText>

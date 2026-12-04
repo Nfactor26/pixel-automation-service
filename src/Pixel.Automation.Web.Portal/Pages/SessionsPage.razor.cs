@@ -4,6 +4,7 @@ using Pixel.Automation.Web.Portal.Services;
 using Pixel.Persistence.Core.Models;
 using Pixel.Persistence.Core.Request;
 using System.Threading.Tasks;
+using System.Threading;
 
 namespace Pixel.Automation.Web.Portal.Pages
 {
@@ -17,7 +18,7 @@ namespace Pixel.Automation.Web.Portal.Pages
         private MudTable<TestSession> sessionsTable;
         private bool resetCurrentPage = false;
       
-        private async Task<TableData<TestSession>> GetSessionsData(TableState state)
+        private async Task<TableData<TestSession>> GetSessionsData(TableState state, CancellationToken cancellationToken)
         {
             sessionQueryParameters.CurrentPage = resetCurrentPage ? 1 :  (state.Page + 1);
             resetCurrentPage = false;

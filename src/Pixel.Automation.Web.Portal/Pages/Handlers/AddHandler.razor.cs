@@ -127,7 +127,7 @@ public partial class AddHandler : ComponentBase
         var existingFiles = filesToUpload.Select(s => s.Name).Intersect(dockerComposeFiles);
         if (existingFiles.Count() > 0)
         {
-            bool? dialogResult = await DialogService.ShowMessageBox("Warning", $"Files {string.Join(',', existingFiles)} already exist.",
+            bool? dialogResult = await DialogService.ShowMessageBoxAsync("Warning", $"Files {string.Join(',', existingFiles)} already exist.",
                yesText: "Replace", cancelText: "Cancel", options: new DialogOptions() { FullWidth = true });
             if (!dialogResult.GetValueOrDefault())
             {

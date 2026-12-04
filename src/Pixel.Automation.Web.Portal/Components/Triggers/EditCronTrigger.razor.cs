@@ -30,7 +30,7 @@ public partial class EditCronTrigger  :ComponentBase
     public ITriggerService TriggersService { get; set; }
 
     [CascadingParameter]
-    MudDialogInstance MudDialog { get; set; }
+    IMudDialogInstance MudDialog { get; set; }
 
     List<TemplateHandler> templateHandlers = new();
     string parameters = string.Empty;

@@ -11,6 +11,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Threading;
 using SortDirection = Pixel.Persistence.Core.Enums.SortDirection;
 
 namespace Pixel.Automation.Web.Portal.Components
@@ -45,7 +46,7 @@ namespace Pixel.Automation.Web.Portal.Components
         [Parameter]
         public bool ShowStatisticsButton { get; set; } = true;
 
-        private async Task<TableData<TestResultViewModel>> GetTestResultsAsync(TableState state)
+        private async Task<TableData<TestResultViewModel>> GetTestResultsAsync(TableState state, CancellationToken cancellationToken)
         {          
             var testResultRequest = new TestResultRequest()
             {

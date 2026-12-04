@@ -17,7 +17,7 @@ namespace Pixel.Automation.Web.Portal.Components.Triggers
         string parameters = string.Empty;
 
         [CascadingParameter]
-        MudDialogInstance MudDialog { get; set; }
+        IMudDialogInstance MudDialog { get; set; }
 
         [Inject]
         public IHandlerService HandlersService { get; set; }

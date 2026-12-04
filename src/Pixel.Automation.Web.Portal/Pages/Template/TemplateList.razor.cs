@@ -3,6 +3,7 @@ using MudBlazor;
 using Pixel.Automation.Web.Portal.Services;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Threading;
 using System;
 using Pixel.Persistence.Core.Models;
 using Pixel.Persistence.Core.Request;
@@ -33,7 +34,7 @@ namespace Pixel.Automation.Web.Portal.Pages.Template
         /// </summary>
         /// <param name="state"></param>
         /// <returns></returns>
-        private async Task<TableData<SessionTemplate>> GetTemplatesAsync(TableState state)
+        private async Task<TableData<SessionTemplate>> GetTemplatesAsync(TableState state, CancellationToken cancellationToken)
         {
             try
             {
@@ -98,7 +99,7 @@ namespace Pixel.Automation.Web.Portal.Pages.Template
         /// <returns></returns>
         async Task DeleteTemplatesAsync(SessionTemplate sessionTemplate)
         {
-            bool? dialogResult = await DialogService.ShowMessageBox("Warning", "Delete can't be undone !!",
+            bool? dialogResult = await DialogService.ShowMessageBoxAsync("Warning", "Delete can't be undone !!",
                 yesText: "Delete!", cancelText: "Cancel", options: new DialogOptions() { FullWidth = true });
             if (dialogResult.GetValueOrDefault())
             {
