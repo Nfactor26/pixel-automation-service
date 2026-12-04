@@ -1,6 +1,7 @@
 # Task 2: .NET 10 migration
 
 Date: 2026-12-04
+Implementation commit: `0dc8b2e` (`Migrate solution to .NET 10`)
 
 ## Changes
 
