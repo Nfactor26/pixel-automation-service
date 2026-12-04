@@ -108,7 +108,6 @@ namespace Pixel.Persistence.Services.Api
             services.Configure<QuartzOptions>(Configuration.GetSection("Quartz"));
             services.AddQuartz(q =>
             {
-                q.UseMicrosoftDependencyInjectionJobFactory();
                 q.UseInMemoryStore();
             });
 

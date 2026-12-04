@@ -117,7 +117,7 @@ namespace Pixel.Persistence.Services.Api.Jobs
                    .WithIdentity(jobKey).StoreDurably(true)
                    .UsingJobData("template-name", template.Name)
                    .Build();
-                await scheduler.AddJob(job, true);
+                await scheduler.AddJob(job, new AddJobOptions { Replace = true });
                 logger.LogInformation("Created a new quartz job for template : {0}", template.Name);
             }
             var trigger = TriggerBuilder.Create().WithIdentity(cronSessionTrigger.Name, template.Name)
@@ -127,7 +127,7 @@ namespace Pixel.Persistence.Services.Api.Jobs
                 .UsingJobData("agent-group", cronSessionTrigger.Group)
                 .ForJob(job).WithCronSchedule(cronSessionTrigger.CronExpression).StartNow().Build();
             logger.LogInformation("Created a new trigger job for job : {0}, trigger : {1}", template.Name, cronSessionTrigger.Name);
-            var scheduledTime = await scheduler.ScheduleJob(trigger, CancellationToken.None);
+            var scheduledTime = await scheduler.ScheduleJob(trigger, cancellationToken: CancellationToken.None);
             if(!cronSessionTrigger.IsEnabled)
             {
                 await scheduler.PauseTrigger(trigger.Key);
@@ -170,7 +170,7 @@ namespace Pixel.Persistence.Services.Api.Jobs
               .UsingJobData("handler-arguments", sessionTrigger.Parameters.ToCommaSeperateString())
               .UsingJobData("agent-group", sessionTrigger.Group)
               .ForJob(job).StartNow().Build(); 
-            await scheduler.ScheduleJob(trigger, CancellationToken.None);
+            await scheduler.ScheduleJob(trigger, cancellationToken: CancellationToken.None);
             logger.LogInformation("Adhoc one-time trigger with identity : {0} was created and scheduled", trigger.Key);
         }
 
@@ -179,7 +179,7 @@ namespace Pixel.Persistence.Services.Api.Jobs
         {
             var scheduler = await this.schedulerFactory.GetScheduler();
             var trigger =  await scheduler.GetTrigger(new TriggerKey(triggerName, jobName));           
-            return trigger.GetNextFireTimeUtc();
+            return trigger.NextFireTimeUtc;
         }
 
         /// <inheritdoc/>      

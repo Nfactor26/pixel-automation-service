@@ -52,7 +52,7 @@ public interface IAgentManager
     /// <param name="handler"></param>
     /// <param name="group"></param>
     /// <returns></returns>
-    Task ExecuteTemplateAsync(string template, string handler, string group, string arguments);
+    Task ExecuteTemplateAsync(string template, string handler, string group, string arguments, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -181,11 +181,14 @@ public class AgentManager : IAgentManager
     }
 
     /// <inheritdoc>   
-    public async Task ExecuteTemplateAsync(string template, string handler, string group = "default", string arguments = "")
+    public async Task ExecuteTemplateAsync(string template, string handler, string group, string arguments, CancellationToken cancellationToken = default)
     {
+        bool lockTaken = false;
         try
         {
-            await semaphore.WaitAsync();
+            await semaphore.WaitAsync(cancellationToken);
+            lockTaken = true;
+            cancellationToken.ThrowIfCancellationRequested();
             if (this.agents.ContainsKey(group))
             {
                 var agentsInGroup = this.agents[group];
@@ -217,7 +220,10 @@ public class AgentManager : IAgentManager
         }
         finally
         {
-            semaphore.Release();
+            if (lockTaken)
+            {
+                semaphore.Release();
+            }
         }
     }   
 }
