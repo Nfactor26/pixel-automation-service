@@ -154,8 +154,9 @@ namespace Pixel.Persistence.Services.Api.Controllers
         /// <param name="addFileRequest">Meta data for file</param>
         /// <param name="file">File to be added</param>
         /// <returns></returns>
+        [Consumes("multipart/form-data")]
         [HttpPost]
-        public async Task<ActionResult> AddFile([FromBody][ModelBinder(typeof(JsonModelBinder), Name = nameof(AddProjectFileRequest))] AddProjectFileRequest addFileRequest, [FromForm(Name = "file")] IFormFile file)
+        public async Task<ActionResult> AddFile([FromForm(Name = nameof(AddProjectFileRequest))][ModelBinder(typeof(JsonModelBinder), Name = nameof(AddProjectFileRequest))] AddProjectFileRequest addFileRequest, IFormFile file)
         {
             try
             {

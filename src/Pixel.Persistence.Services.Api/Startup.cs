@@ -12,6 +12,7 @@ using OpenTelemetry.Trace;
 using Pixel.Persistence.Core.Models;
 using Pixel.Persistence.Respository;
 using Pixel.Persistence.Respository.Interfaces;
+using Pixel.Persistence.Services.Api.Extensions;
 using Pixel.Persistence.Services.Api.Hubs;
 using Pixel.Persistence.Services.Api.Jobs;
 using Pixel.Persistence.Services.Api.Services;
@@ -103,6 +104,7 @@ namespace Pixel.Persistence.Services.Api
             services.AddSwaggerGen(c =>
             {
                 c.UseOneOfForPolymorphism();
+                c.OperationFilter<MultipartJsonUploadOperationFilter>();
             });
 
             services.Configure<QuartzOptions>(Configuration.GetSection("Quartz"));
