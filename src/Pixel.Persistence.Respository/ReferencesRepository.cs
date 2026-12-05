@@ -89,7 +89,47 @@ public class ReferencesRepository : IReferencesRepository
         await this.referencesCollection.UpdateOneAsync(filter, update);
         logger.LogInformation("Control reference {@0} was updated for version : '{1}' of  project : {2}", controlReference, projectVersion, projectId);
 
-    }  
+    }
+
+    /// <inheritdoc/>  
+    public async Task<bool> IsPrefabInUse(string prefabId)
+    {
+        var filter = Builders<ProjectReferences>.Filter.ElemMatch(x => x.PrefabReferences,
+               Builders<PrefabReference>.Filter.Eq(x => x.PrefabId, prefabId));
+        long count = await this.referencesCollection.CountDocumentsAsync(filter);
+        return count > 0;
+    }
+
+    /// <inheritdoc/>  
+    public async Task<bool> HasPrefabReference(string projectId, string projectVersion, PrefabReference prefabReference)
+    {
+        var filter = Builders<ProjectReferences>.Filter.Eq(x => x.ProjectId, projectId) & Builders<ProjectReferences>.Filter.Eq(x => x.ProjectVersion, projectVersion)
+                      & Builders<ProjectReferences>.Filter.ElemMatch(x => x.PrefabReferences, Builders<PrefabReference>.Filter.Eq(x => x.PrefabId, prefabReference.PrefabId));
+        var prefabReferences = (await this.referencesCollection.FindAsync<List<PrefabReference>>(filter, new FindOptions<ProjectReferences, List<PrefabReference>>()
+        {
+            Projection = Builders<ProjectReferences>.Projection.Expression(u => u.PrefabReferences)
+        })).ToList().FirstOrDefault();
+        return prefabReferences?.Contains(prefabReference) ?? false;
+    }
+
+    /// <inheritdoc/>  
+    public async Task AddPrefabReference(string projectId, string projectVersion, PrefabReference prefabReference)
+    {
+        var filter = Builders<ProjectReferences>.Filter.Eq(x => x.ProjectId, projectId) & Builders<ProjectReferences>.Filter.Eq(x => x.ProjectVersion, projectVersion);
+        var push = Builders<ProjectReferences>.Update.Push(t => t.PrefabReferences, prefabReference);
+        await this.referencesCollection.UpdateOneAsync(filter, push);
+        logger.LogInformation("Prefab reference {@0} was added to version : '{1}' of  project : {2}", prefabReference, projectVersion, projectId);
+    }
+
+    /// <inheritdoc/>  
+    public async Task UpdatePrefabReference(string projectId, string projectVersion, PrefabReference prefabReference)
+    {
+        var filter = Builders<ProjectReferences>.Filter.Eq(x => x.ProjectId, projectId) & Builders<ProjectReferences>.Filter.Eq(x => x.ProjectVersion, projectVersion)
+                       & Builders<ProjectReferences>.Filter.ElemMatch(x => x.PrefabReferences, Builders<PrefabReference>.Filter.Eq(x => x.PrefabId, prefabReference.PrefabId));
+        var update = Builders<ProjectReferences>.Update.Set(x => x.PrefabReferences.FirstMatchingElement().Version, prefabReference.Version);
+        await this.referencesCollection.UpdateOneAsync(filter, update);
+        logger.LogInformation("Prefab reference {@0} was updated for version : '{1}' of  project : {2}", prefabReference, projectVersion, projectId);
+    }
 
     /// <inheritdoc/>  
     public async Task SetEditorReferences(string projectId, string projectVersion, EditorReferences editorReferences)
