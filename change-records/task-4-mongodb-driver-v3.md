@@ -21,3 +21,12 @@ Implementation commit: `9cf8cbe` (`Upgrade MongoDB driver to v3`)
 
 - The runtime smoke check used a separate database and did not modify the project's existing database.
 - The build warnings include existing package vulnerability advisories and compiler warnings; they were not addressed by this upgrade.
+
+## Follow-up: 3.14.1 patch update
+
+Date: 2026-12-05
+
+- Updated `MongoDB.Bson` and `MongoDB.Driver` together from 3.13.0 to 3.14.1.
+- The upstream 3.14 release notes include breaking changes. Source review found no use of the removed preview APIs or changed `ToString()` behaviors, and the project does not configure `ObjectSerializerAllowedTypesConvention`; its explicit `BsonKnownTypes` declarations remain in place.
+- `dotnet build Pixel.Automation.Service.sln --verbosity minimal -p:MSBuildEnableWorkloadResolver=false -p:UseSharedCompilation=false` succeeded with 0 errors and 20 warnings.
+- No MongoDB integration smoke test was run for this patch update.
