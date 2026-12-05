@@ -5,6 +5,7 @@ using Pixel.Persistence.Core.Models;
 using Pixel.Persistence.Core.Request;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Threading;
 using System;
 using System.Text;
 
@@ -34,7 +35,7 @@ public partial class HandlersList : ComponentBase
     /// </summary>
     /// <param name="state"></param>
     /// <returns></returns>
-    private async Task<TableData<TemplateHandler>> GetHandlersAsync(TableState state)
+    private async Task<TableData<TemplateHandler>> GetHandlersAsync(TableState state, CancellationToken cancellationToken)
     {
         try
         {
@@ -99,7 +100,7 @@ public partial class HandlersList : ComponentBase
     /// <returns></returns>
     async Task DeleteHandlerAsync(TemplateHandler templateHandler)
     {
-        bool? dialogResult = await DialogService.ShowMessageBox("Warning", "Delete can't be undone !!",
+        bool? dialogResult = await DialogService.ShowMessageBoxAsync("Warning", "Delete can't be undone !!",
             yesText: "Delete!", cancelText: "Cancel", options: new DialogOptions() { FullWidth = true });
         if (dialogResult.GetValueOrDefault())
         {

@@ -128,7 +128,7 @@ namespace Pixel.Automation.Web.Portal.Pages.Template
                 { "ExistingTriggers", sessionTemplate.Triggers },
                 { "Service", TriggerService }
             };
-            var dialog = DialogService.Show<AddCronTrigger>("Add Trigger", parameters, new DialogOptions() { MaxWidth = MaxWidth.ExtraLarge, CloseButton = true });
+            var dialog = await DialogService.ShowAsync<AddCronTrigger>("Add Trigger", parameters, new DialogOptions() { MaxWidth = MaxWidth.ExtraLarge, CloseButton = true });
             var result = await dialog.Result;
             if (!result.Canceled && result.Data is SessionTrigger trigger)
             {
@@ -152,7 +152,7 @@ namespace Pixel.Automation.Web.Portal.Pages.Template
                 { "Original", trigger },
                 { "Modified", trigger.Clone() as CronSessionTrigger }
             };
-            var dialog = DialogService.Show<EditCronTrigger>("Edit Trigger", parameters, new DialogOptions() { MaxWidth = MaxWidth.ExtraLarge, CloseButton = true });
+            var dialog = await DialogService.ShowAsync<EditCronTrigger>("Edit Trigger", parameters, new DialogOptions() { MaxWidth = MaxWidth.ExtraLarge, CloseButton = true });
             var result = await dialog.Result;
             if (!result.Canceled && result.Data is SessionTrigger modified)
             {

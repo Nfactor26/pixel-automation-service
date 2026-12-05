@@ -140,16 +140,17 @@ namespace Pixel.Persistence.Services.Api.Controllers
         /// Add a image trace file for a TestResult
         /// </summary>
         /// <param name="traceImage"></param>
-        /// <param name="imageFile"></param>
+        /// <param name="files"></param>
         /// <returns></returns>
+        [Consumes("multipart/form-data")]
         [HttpPost("trace/images")]
-        public async Task<IActionResult> AddTraceImage([FromBody][ModelBinder(typeof(JsonModelBinder), Name = nameof(TraceImageMetaData))] TraceImageMetaData traceImage, [FromForm(Name = "files")] IEnumerable<IFormFile> imageFiles)
+        public async Task<IActionResult> AddTraceImage([FromForm(Name = nameof(TraceImageMetaData))][ModelBinder(typeof(JsonModelBinder), Name = nameof(TraceImageMetaData))] TraceImageMetaData traceImage, IEnumerable<IFormFile> files)
         {
             Guard.Argument(traceImage, nameof(traceImage)).NotNull();          
-            Guard.Argument(imageFiles, nameof(imageFiles)).NotNull();
+            Guard.Argument(files, nameof(files)).NotNull();
             try
             {
-                foreach(var imageFile in imageFiles)
+                foreach(var imageFile in files)
                 {
                     using (var ms = new MemoryStream())
                     {

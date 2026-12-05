@@ -135,10 +135,11 @@ namespace Pixel.Persistence.Services.Api.Controllers
         /// Save the control image in database
         /// </summary>
         /// <param name="controlImage">Metadata for the image</param>
-        /// <param name="imageFile">Image file</param>
+        /// <param name="file">Image file</param>
         /// <returns></returns>        
+        [Consumes("multipart/form-data")]
         [HttpPost("image")]    
-        public async Task<IActionResult> AddImage([FromBody][ModelBinder(typeof(JsonModelBinder), Name = nameof(ControlImageMetaData))] ControlImageMetaData controlImage, [FromForm(Name = "file")] IFormFile imageFile)
+        public async Task<IActionResult> AddImage([FromForm(Name = nameof(ControlImageMetaData))][ModelBinder(typeof(JsonModelBinder), Name = nameof(ControlImageMetaData))] ControlImageMetaData controlImage, IFormFile file)
         {
             try
             {
@@ -148,7 +149,7 @@ namespace Pixel.Persistence.Services.Api.Controllers
                 }
                 using (var ms = new MemoryStream())
                 {
-                    imageFile.CopyTo(ms);
+                    file.CopyTo(ms);
                     var fileBytes = ms.ToArray();
                     await controlRepository.AddOrUpdateControlImage(controlImage, fileBytes);
                     return Ok();

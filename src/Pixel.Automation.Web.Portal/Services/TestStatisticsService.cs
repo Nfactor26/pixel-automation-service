@@ -28,7 +28,7 @@ namespace Pixel.Automation.Web.Portal.Services
         {
             try
             {
-                var statistics = await this.http.GetFromJsonAsync<TestStatistics>($"/api/TestStatistics/{testId}");
+                var statistics = await this.http.GetFromJsonAsync<TestStatistics>($"api/TestStatistics/{testId}");
                 var statisticsViewModel = new TestStatisticsViewModel(statistics);
                 return statisticsViewModel;
             }

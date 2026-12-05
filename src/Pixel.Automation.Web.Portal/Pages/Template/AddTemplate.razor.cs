@@ -5,6 +5,7 @@ using Pixel.Persistence.Core.Models;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Threading;
 
 namespace Pixel.Automation.Web.Portal.Pages.Template
 {
@@ -37,13 +38,13 @@ namespace Pixel.Automation.Web.Portal.Pages.Template
             await base.OnInitializedAsync();
         }
 
-        private async  Task<IEnumerable<AutomationProject>> SearchProjects(string value)
+        private Task<IEnumerable<AutomationProject>> SearchProjects(string value, CancellationToken cancellationToken)
         {
             if(string.IsNullOrEmpty(value))
             {
-                return await Task.FromResult(automationProjects);
+                return Task.FromResult<IEnumerable<AutomationProject>>(automationProjects);
             }
-            return await  Task.FromResult(automationProjects.Where(s => s.Name.StartsWith(value) || s.Name.Contains(value)));
+            return Task.FromResult(automationProjects.Where(s => s.Name.StartsWith(value) || s.Name.Contains(value)));
         }
 
         /// <summary>

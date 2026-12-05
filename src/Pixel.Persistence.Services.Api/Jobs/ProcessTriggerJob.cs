@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Pixel.Persistence.Services.Api.Hubs;
 using Quartz;
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Pixel.Persistence.Services.Api.Jobs
@@ -29,18 +30,22 @@ namespace Pixel.Persistence.Services.Api.Jobs
         }
 
         /// </inheritdoc>        
-        public async Task Execute(IJobExecutionContext context)
+        public async ValueTask Execute(IJobExecutionContext context, CancellationToken cancellationToken = default)
         {
             try
             {
                 var dataMap = context.MergedJobDataMap;
-                string template = dataMap.Get("template-name").ToString();
-                string trigger = dataMap.Get("trigger-name").ToString();
-                string handler = dataMap.Get("handler-key").ToString();
-                string arguments = dataMap.Get("handler-arguments").ToString();
-                string agentGroup = dataMap.Get("agent-group").ToString();
+                string template = dataMap["template-name"].ToString();
+                string trigger = dataMap["trigger-name"].ToString();
+                string handler = dataMap["handler-key"].ToString();
+                string arguments = dataMap["handler-arguments"].ToString();
+                string agentGroup = dataMap["agent-group"].ToString();
                 logger.LogInformation("Trigger : {0} activated for template : {1}, handler : {2}", trigger, template, handler);
-                await agentManager.ExecuteTemplateAsync(template, handler, agentGroup, arguments);
+                await agentManager.ExecuteTemplateAsync(template, handler, agentGroup, arguments, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
             }
             catch (Exception ex)
             {

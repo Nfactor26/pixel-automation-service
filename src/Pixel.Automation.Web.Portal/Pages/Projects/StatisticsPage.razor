@@ -1,8 +1,8 @@
 ﻿@page "/project-statistics/{projectId?}"
 
-<MudGrid Elevation="4" Justify="Justify.Center">
+<MudGrid Justify="Justify.Center">
     <MudItem xs="12">
-        <MudToolBar Elevation="3" Class="d-flex flex-row pt-4 pl-3" Style="height:60px;">
+        <MudToolBar Class="d-flex flex-row pt-4 pl-3" Style="height:60px;">
           
             @if(this.AvailableProjects?.Any() ?? false)
             {

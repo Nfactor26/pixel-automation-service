@@ -1,6 +1,6 @@
 ﻿@page "/templates/list"
 
-<MudTable UserAttributes="@(new (){{"id","tblTemplates"}})" ServerData="@(new Func<TableState, Task<TableData<SessionTemplate>>>(GetTemplatesAsync))"
+<MudTable T="SessionTemplate" UserAttributes="@(new (){{"id","tblTemplates"}})" ServerData="@(new Func<TableState, CancellationToken, Task<TableData<SessionTemplate>>>(GetTemplatesAsync))"
           Dense="false" Hover="true" ReadOnly="true" SortLabel="Sort By" Elevation="4" @ref="templatesTable">
     <ToolBarContent>
         <MudText Typo="Typo.h6">Templates</MudText>

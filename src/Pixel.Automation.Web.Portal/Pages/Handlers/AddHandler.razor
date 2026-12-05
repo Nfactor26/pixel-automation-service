@@ -62,19 +62,19 @@
 
     <MudPaper Elevation="4">
         <MudStack Class="ma-3">
-            <MudFileUpload T="IReadOnlyList<IBrowserFile>" OnFilesChanged="OnInputFileChanged" AppendMultipleFiles Hidden="false" Class="flex-1" InputClass="absolute mud-width-full mud-height-full overflow-hidden z-20" InputStyle="opacity:0"
+            <MudFileUpload T="IReadOnlyList<IBrowserFile>" OnFilesChanged="OnInputFileChanged" AppendMultipleFiles Hidden="false" Class="flex-1" InputClass="absolute mud-width-full mud-height-full overflow-hidden z-20 opacity-0"
                        @ondragenter="@SetDragClass" @ondragleave="@ClearDragClass" @ondragend="@ClearDragClass">
-                <ButtonTemplate>
-                    <MudPaper Height="100px" Outlined="true" Class="@DragClass">
+                <CustomContent Context="fileUpload">
+                    <MudPaper Height="100px" Outlined="true" Class="@DragClass" @onclick="fileUpload.OpenFilePickerAsync">
                         <MudText Typo="Typo.h6">Drag and drop files here or click</MudText>
                         @foreach (var file in filesToUpload.Select(f => f.Name))
                         {
-                            <MudChip Color="Color.Dark" Text="@file" />
+                            <MudChip T="string" Color="Color.Dark" Text="@file" />
                         }
                     </MudPaper>
-                </ButtonTemplate>
+                </CustomContent>
             </MudFileUpload>
-            <MudToolBar DisableGutters="true" Class="gap-4">
+            <MudToolBar Gutters="false" Class="gap-4">
                 <MudButton OnClick="Upload" Disabled="@(!filesToUpload.Any())" Color="Color.Primary" Variant="Variant.Filled">Upload</MudButton>
                 <MudButton OnClick="Clear" Disabled="@(!filesToUpload.Any())" Color="Color.Error" Variant="Variant.Filled">Clear</MudButton>
             </MudToolBar>
