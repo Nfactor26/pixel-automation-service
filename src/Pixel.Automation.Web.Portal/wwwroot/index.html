@@ -5,11 +5,14 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <title>Pixel Automation</title>
-    <base href="/persistence/" />
+    <script>
+        const base = document.createElement('base');
+        base.href = /^\/persistence(?:\/|$)/.test(window.location.pathname) ? '/persistence/' : '/';
+        document.head.appendChild(base);
+    </script>
     <link href="./css/app.css" rel="stylesheet" />
     <link href="https://fonts.googleapis.com/css?family=Roboto:300,400,500,700&display=swap" rel="stylesheet" />
     <link href="./_content/MudBlazor/MudBlazor.min.css" rel="stylesheet" />
-    <link href="./_content/MudBlazor.ThemeManager/MudBlazorThemeManager.css" rel="stylesheet" />
     <link href="./lib/apexcharts/apexcharts.css" rel="stylesheet" />
 </head>
 
