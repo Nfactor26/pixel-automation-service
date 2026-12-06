@@ -1,4 +1,5 @@
 ﻿using Pixel.Persistence.Core.Models;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Pixel.Persistence.Respository.Interfaces;
@@ -11,7 +12,7 @@ public interface IReferencesRepository
     /// <param name="projectId"></param>
     /// <param name="projectVersion"></param>
     /// <returns></returns>
-    Task<ProjectReferences> GetProjectReferences(string projectId, string projectVersion);
+    Task<ProjectReferences> GetProjectReferences(string projectId, string projectVersion, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Add ProjectReferences for a given version of project
@@ -20,7 +21,7 @@ public interface IReferencesRepository
     /// <param name="projectVersion"></param>
     /// <param name="projectReferences"></param>
     /// <returns></returns>
-    Task AddProjectReferences(string projectId, string projectVersion, ProjectReferences projectReferences);
+    Task AddProjectReferences(string projectId, string projectVersion, ProjectReferences projectReferences, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Set the EditorReferences for a given version of Project
@@ -29,7 +30,7 @@ public interface IReferencesRepository
     /// <param name="projectVersion"></param>
     /// <param name="editorReferences"></param>
     /// <returns></returns>
-    Task SetEditorReferences(string projectId, string projectVersion, EditorReferences editorReferences);
+    Task SetEditorReferences(string projectId, string projectVersion, EditorReferences editorReferences, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Check if any version of control is in use by any version of any project
@@ -45,7 +46,7 @@ public interface IReferencesRepository
     /// <param name="projectVersion"></param>
     /// <param name="controlReference"></param>
     /// <returns></returns>
-    Task<bool> HasControlReference(string projectId, string projectVersion, ControlReference controlReference);
+    Task<bool> HasControlReference(string projectId, string projectVersion, ControlReference controlReference, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Add a new ControlReference to a given version of project
@@ -80,7 +81,7 @@ public interface IReferencesRepository
     /// <param name="projectVersion"></param>
     /// <param name="controlReference"></param>
     /// <returns></returns>
-    Task<bool> HasPrefabReference(string projectId, string projectVersion, PrefabReference prefabReference);
+    Task<bool> HasPrefabReference(string projectId, string projectVersion, PrefabReference prefabReference, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Add PrefabReference for a given version of project

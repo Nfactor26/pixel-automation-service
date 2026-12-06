@@ -31,14 +31,14 @@ namespace Pixel.Persistence.Services.Api.Controllers
         }
 
         [HttpGet("{projectId}/{projectVersion}/id/{testId}")]
-        public async Task<ActionResult<TestCase>> FindByIdAsync(string projectId, string projectVersion, string testId)
+        public async Task<ActionResult<TestCase>> FindByIdAsync(string projectId, string projectVersion, string testId, CancellationToken cancellationToken)
         {
             try
             {
                 Guard.Argument(projectId, nameof(projectId)).NotNull().NotEmpty();
                 Guard.Argument(projectVersion, nameof(projectVersion)).NotNull().NotEmpty();
                 Guard.Argument(testId, nameof(testId)).NotNull().NotEmpty();
-                var result = await testsRespository.FindByIdAsync(projectId, projectVersion, testId, CancellationToken.None) ??
+                var result = await testsRespository.FindByIdAsync(projectId, projectVersion, testId, cancellationToken) ??
                     throw new ArgumentException($"TestCase with Id : {testId} doesn't exist");
                 return Ok(result);
             }
@@ -50,14 +50,14 @@ namespace Pixel.Persistence.Services.Api.Controllers
         }
 
         [HttpGet("{projectId}/{projectVersion}/name/{name}")]
-        public async Task<ActionResult<TestCase>> FindByNameAsync(string projectId, string projectVersion, string name)
+        public async Task<ActionResult<TestCase>> FindByNameAsync(string projectId, string projectVersion, string name, CancellationToken cancellationToken)
         {
             try
             {
                 Guard.Argument(projectId, nameof(projectId)).NotNull().NotEmpty();
                 Guard.Argument(projectVersion, nameof(projectVersion)).NotNull().NotEmpty();
                 Guard.Argument(name, nameof(name)).NotNull().NotEmpty();
-                var result = await testsRespository.FindByNameAsync(projectId, projectVersion, name, CancellationToken.None) ??
+                var result = await testsRespository.FindByNameAsync(projectId, projectVersion, name, cancellationToken) ??
                     throw new ArgumentException($"TestCase with name : {name} doesn't exist");
                 return Ok(result);
             }
@@ -69,13 +69,13 @@ namespace Pixel.Persistence.Services.Api.Controllers
         }
 
         [HttpGet("{projectId}/{projectVersion}")]
-        public async Task<ActionResult<List<TestCase>>> GetAllForProjectAsync(string projectId, string projectVersion, [FromHeader] DateTime laterThan)
+        public async Task<ActionResult<List<TestCase>>> GetAllForProjectAsync(string projectId, string projectVersion, [FromHeader] DateTime laterThan, CancellationToken cancellationToken)
         {
             try
             {
                 Guard.Argument(projectId, nameof(projectId)).NotNull().NotEmpty();
                 Guard.Argument(projectVersion, nameof(projectVersion)).NotNull().NotEmpty();
-                var result = await testsRespository.GetTestCasesAsync(projectId, projectVersion, laterThan, CancellationToken.None) ?? Enumerable.Empty<TestCase>();
+                var result = await testsRespository.GetTestCasesAsync(projectId, projectVersion, laterThan, cancellationToken) ?? Enumerable.Empty<TestCase>();
                 return Ok(result);
             }
             catch (Exception ex)
@@ -86,14 +86,14 @@ namespace Pixel.Persistence.Services.Api.Controllers
         }
 
         [HttpGet("{projectId}/{projectVersion}/{fixtureId}")]
-        public async Task<ActionResult<List<TestCase>>> GetAllForFixtureAsync(string projectId, string projectVersion, string fixtureId, [FromHeader] DateTime laterThan)
+        public async Task<ActionResult<List<TestCase>>> GetAllForFixtureAsync(string projectId, string projectVersion, string fixtureId, [FromHeader] DateTime laterThan, CancellationToken cancellationToken)
         {
             try
             {
                 Guard.Argument(projectId, nameof(projectId)).NotNull().NotEmpty();
                 Guard.Argument(projectVersion, nameof(projectVersion)).NotNull().NotEmpty();
                 Guard.Argument(projectVersion, nameof(fixtureId)).NotNull().NotEmpty();
-                var result = await testsRespository.GetTestCasesAsync(projectId, projectVersion, fixtureId, laterThan, CancellationToken.None) ?? Enumerable.Empty<TestCase>();
+                var result = await testsRespository.GetTestCasesAsync(projectId, projectVersion, fixtureId, laterThan, cancellationToken) ?? Enumerable.Empty<TestCase>();
                 return Ok(result);
             }
             catch (Exception ex)
@@ -122,14 +122,14 @@ namespace Pixel.Persistence.Services.Api.Controllers
         }
 
         [HttpPut("{projectId}/{projectVersion}")]
-        public async Task<ActionResult<TestCase>> UpdateTestCaseAsync(string projectId, string projectVersion, [FromBody] TestCase testCase)
+        public async Task<ActionResult<TestCase>> UpdateTestCaseAsync(string projectId, string projectVersion, [FromBody] TestCase testCase, CancellationToken cancellationToken)
         {
             try
             {
                 Guard.Argument(projectId, nameof(projectId)).NotNull().NotEmpty();
                 Guard.Argument(projectVersion, nameof(projectVersion)).NotNull().NotEmpty();
                 Guard.Argument(testCase, nameof(testCase)).NotNull();
-                await testsRespository.UpdateTestCaseAsync(projectId, projectVersion, testCase, CancellationToken.None);
+                await testsRespository.UpdateTestCaseAsync(projectId, projectVersion, testCase, cancellationToken);
                 return Ok();
             }
             catch (Exception ex)

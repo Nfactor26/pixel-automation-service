@@ -13,7 +13,7 @@ public static class MongoCollectionExtensions
 {
     public static async Task<bool> UpdateField<TDocument, TKey, TField>(this IMongoCollection<TDocument> collection,
         TDocument document,
-        Expression<Func<TDocument, TField>> field, TField value)
+        Expression<Func<TDocument, TField>> field, TField value, CancellationToken cancellationToken = default)
         where TKey : IEquatable<TKey>
         where TDocument : IDocument<TKey>
     {
@@ -21,7 +21,7 @@ public static class MongoCollectionExtensions
         var filter = filterBuilder.Eq(t => t.Id, document.Id);
         var updateBuilder = Builders<TDocument>.Update;
         var update = updateBuilder.Set(field, value);
-        var result = await collection.UpdateOneAsync(filter, update);
+        var result = await collection.UpdateOneAsync(filter, update, cancellationToken: cancellationToken);
         return result.IsAcknowledged && result.ModifiedCount == 1;
     }
 

@@ -31,11 +31,11 @@ namespace Pixel.Persistence.Services.Api.Controllers
         }
 
         [HttpGet("{projectId}/{projectVersion}/id/{dataSourceId}")]
-        public async Task<ActionResult<TestDataSource>> FindByIdAsync(string projectId, string projectVersion, string dataSourceId)
+        public async Task<ActionResult<TestDataSource>> FindByIdAsync(string projectId, string projectVersion, string dataSourceId, CancellationToken cancellationToken)
         {
             try
             {               
-                var result = await testDataRepository.FindByIdAsync(projectId, projectVersion, dataSourceId, CancellationToken.None) ??
+                var result = await testDataRepository.FindByIdAsync(projectId, projectVersion, dataSourceId, cancellationToken) ??
                     throw new ArgumentException($"Test Data Source with Id : {dataSourceId} doesn't exist");
                 return Ok(result);
             }
@@ -47,11 +47,11 @@ namespace Pixel.Persistence.Services.Api.Controllers
         }
 
         [HttpGet("{projectId}/{projectVersion}/name/{name}")]
-        public async Task<ActionResult<TestDataSource>> FindByNameAsync(string projectId, string projectVersion, string name)
+        public async Task<ActionResult<TestDataSource>> FindByNameAsync(string projectId, string projectVersion, string name, CancellationToken cancellationToken)
         {
             try
             {               
-                var result = await testDataRepository.FindByNameAsync(projectId, projectVersion, name, CancellationToken.None) ??
+                var result = await testDataRepository.FindByNameAsync(projectId, projectVersion, name, cancellationToken) ??
                     throw new ArgumentException($"Test Data Source with name : {name} doesn't exist");
                 return Ok(result);
             }
@@ -63,11 +63,11 @@ namespace Pixel.Persistence.Services.Api.Controllers
         }
 
         [HttpGet("{projectId}/{projectVersion}")]
-        public async Task<ActionResult<List<TestDataSource>>> GetAllForProjectAsync(string projectId, string projectVersion, [FromHeader] DateTime laterThan)
+        public async Task<ActionResult<List<TestDataSource>>> GetAllForProjectAsync(string projectId, string projectVersion, [FromHeader] DateTime laterThan, CancellationToken cancellationToken)
         {
             try
             {          
-                var result = await testDataRepository.GetDataSourcesAsync(projectId, projectVersion, laterThan, CancellationToken.None) ?? Enumerable.Empty<TestDataSource>();
+                var result = await testDataRepository.GetDataSourcesAsync(projectId, projectVersion, laterThan, cancellationToken) ?? Enumerable.Empty<TestDataSource>();
                 return Ok(result);
             }
             catch (Exception ex)
@@ -96,11 +96,11 @@ namespace Pixel.Persistence.Services.Api.Controllers
         }
 
         [HttpPut("{projectId}/{projectVersion}")]
-        public async Task<ActionResult<TestDataSource>> UpdateDataSourceAsync(string projectId, string projectVersion, [FromBody] TestDataSource dataSource)
+        public async Task<ActionResult<TestDataSource>> UpdateDataSourceAsync(string projectId, string projectVersion, [FromBody] TestDataSource dataSource, CancellationToken cancellationToken)
         {
             try
             {
-                await testDataRepository.UpdateDataSourceAsync(projectId, projectVersion, dataSource, CancellationToken.None);
+                await testDataRepository.UpdateDataSourceAsync(projectId, projectVersion, dataSource, cancellationToken);
                 return Ok();
             }
             catch (Exception ex)

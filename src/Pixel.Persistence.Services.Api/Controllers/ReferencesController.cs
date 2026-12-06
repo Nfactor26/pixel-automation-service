@@ -5,6 +5,7 @@ using Pixel.Persistence.Core.Models;
 using Pixel.Persistence.Respository;
 using Pixel.Persistence.Respository.Interfaces;
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Pixel.Persistence.Services.Api.Controllers
@@ -33,22 +34,22 @@ namespace Pixel.Persistence.Services.Api.Controllers
         }
 
         [HttpGet("{projectId}/{projectVersion}")]
-        public async Task<ProjectReferences> GetProjectReferences(string projectId, string projectVersion)
+        public async Task<ProjectReferences> GetProjectReferences(string projectId, string projectVersion, CancellationToken cancellationToken)
         {
-            return await this.referencesRepository.GetProjectReferences(projectId, projectVersion);
+            return await this.referencesRepository.GetProjectReferences(projectId, projectVersion, cancellationToken);
         }
 
         [HttpPost("{projectId}/{projectVersion}")]
-        public async Task<IActionResult> AddProjectReferences(string projectId, string projectVersion, [FromBody] ProjectReferences projectReferences)
+        public async Task<IActionResult> AddProjectReferences(string projectId, string projectVersion, [FromBody] ProjectReferences projectReferences, CancellationToken cancellationToken)
         {
-            await this.referencesRepository.AddProjectReferences(projectId, projectVersion, projectReferences);
+            await this.referencesRepository.AddProjectReferences(projectId, projectVersion, projectReferences, cancellationToken);
             return Ok();
         }
 
         [HttpPost("controls/{projectId}/{projectVersion}")]
-        public async Task<IActionResult> AddOrUpdateControlReference(string projectId, string projectVersion, [FromBody] ControlReference controlReference)
+        public async Task<IActionResult> AddOrUpdateControlReference(string projectId, string projectVersion, [FromBody] ControlReference controlReference, CancellationToken cancellationToken)
         {
-            var hasExistingReference = await this.referencesRepository.HasControlReference(projectId, projectVersion, controlReference);
+            var hasExistingReference = await this.referencesRepository.HasControlReference(projectId, projectVersion, controlReference, cancellationToken);
             if(hasExistingReference)
             {
                 await this.referencesRepository.UpdateControlReference(projectId, projectVersion, controlReference);
@@ -65,9 +66,9 @@ namespace Pixel.Persistence.Services.Api.Controllers
         }
 
         [HttpPost("prefabs/{projectId}/{projectVersion}")]
-        public async Task<IActionResult> AddOrUpdatePrefabReference(string projectId, string projectVersion, [FromBody] PrefabReference prefabReference)
+        public async Task<IActionResult> AddOrUpdatePrefabReference(string projectId, string projectVersion, [FromBody] PrefabReference prefabReference, CancellationToken cancellationToken)
         {
-            var hasExistingReference = await this.referencesRepository.HasPrefabReference(projectId, projectVersion, prefabReference);
+            var hasExistingReference = await this.referencesRepository.HasPrefabReference(projectId, projectVersion, prefabReference, cancellationToken);
             if (hasExistingReference)
             {
                 await this.referencesRepository.UpdatePrefabReference(projectId, projectVersion, prefabReference);
@@ -83,9 +84,9 @@ namespace Pixel.Persistence.Services.Api.Controllers
         }
 
         [HttpPost("editors/{projectId}/{projectVersion}")]
-        public async Task<IActionResult> SetEditorReference(string projectId, string projectVersion, [FromBody] EditorReferences editorReferences)
+        public async Task<IActionResult> SetEditorReference(string projectId, string projectVersion, [FromBody] EditorReferences editorReferences, CancellationToken cancellationToken)
         {
-            await this.referencesRepository.SetEditorReferences(projectId, projectVersion, editorReferences);
+            await this.referencesRepository.SetEditorReferences(projectId, projectVersion, editorReferences, cancellationToken);
             return Ok();
         }
 
