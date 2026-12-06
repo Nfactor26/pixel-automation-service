@@ -22,9 +22,7 @@ namespace Pixel.Persistence.Services.Api.Controllers
         [HttpGet]       
         public async Task<PagedList<TestSession>> Get([FromQuery] TestSessionRequest queryParameter)
         {
-            var count = await testSessionRepository.GetCountAsync(queryParameter);
-            var sessions = await testSessionRepository.GetTestSessionsAsync(queryParameter);           
-            return new PagedList<TestSession>(sessions, (int)count, queryParameter.CurrentPage, queryParameter.PageSize);
+            return await testSessionRepository.GetTestSessionsAsync(queryParameter);
         }
 
         // GET: api/TestSession/5

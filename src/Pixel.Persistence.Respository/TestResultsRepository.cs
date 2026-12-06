@@ -5,6 +5,7 @@ using MongoDB.Driver.GridFS;
 using Pixel.Persistence.Core.Enums;
 using Pixel.Persistence.Core.Models;
 using Pixel.Persistence.Core.Request;
+using Pixel.Persistence.Core.Response;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -30,36 +31,26 @@ namespace Pixel.Persistence.Respository
         }
 
         /// <inheritdoc/>  
-        public async Task<IEnumerable<TestResult>> GetTestResultsAsync(TestResultRequest queryParameter)
+        public async Task<PagedList<TestResult>> GetTestResultsAsync(TestResultRequest queryParameter)
         {
             Guard.Argument(queryParameter).NotNull();
 
             var filter = GetFilterCriteria(queryParameter);
             var projection = Builders<TestResult>.Projection.Exclude(x => x.Traces);
+            SortDefinition<TestResult> sort;
             if (queryParameter.SortDirection != Core.Enums.SortDirection.None && !string.IsNullOrEmpty(queryParameter.SortBy))
             {
-                var sort = (queryParameter.SortDirection == Core.Enums.SortDirection.Ascending) ? Builders<TestResult>.Sort.Ascending(queryParameter.SortBy ?? nameof(TestResult.ExecutionOrder)) :
+                sort = (queryParameter.SortDirection == Core.Enums.SortDirection.Ascending) ? Builders<TestResult>.Sort.Ascending(queryParameter.SortBy ?? nameof(TestResult.ExecutionOrder)) :
                 Builders<TestResult>.Sort.Descending(queryParameter.SortBy ?? nameof(TestResult.ExecutionOrder));
-                var all = testResults.Find(filter).Project<TestResult>(projection).Sort(sort).Skip(queryParameter.Skip).Limit(queryParameter.Take);
-                var result = await all.ToListAsync();
-                return result ?? Enumerable.Empty<TestResult>();
             }
             else
             {
-                var defaultSort = Builders<TestResult>.Sort.Ascending(nameof(TestResult.ExecutionOrder));
-                var all = testResults.Find(filter).Project<TestResult>(projection).Sort(defaultSort).Skip(queryParameter.Skip).Limit(queryParameter.Take);
-                var result = await all.ToListAsync();
-                return result ?? Enumerable.Empty<TestResult>();
+                sort = Builders<TestResult>.Sort.Ascending(nameof(TestResult.ExecutionOrder));
             }
-          
-        }
 
-        /// <inheritdoc/>  
-        public async Task<long> GetCountAsync(TestResultRequest queryParameter)
-        {
-            Guard.Argument(queryParameter).NotNull();
-            var filter = GetFilterCriteria(queryParameter);         
-            return await testResults.CountDocumentsAsync(filter);
+            return await MongoPagedList.GetPageAsync(
+                testResults, filter, sort, queryParameter.Skip, queryParameter.Take,
+                queryParameter.CurrentPage, queryParameter.PageSize, projection);
         }
 
         private FilterDefinition<TestResult> GetFilterCriteria(TestResultRequest queryParameter)

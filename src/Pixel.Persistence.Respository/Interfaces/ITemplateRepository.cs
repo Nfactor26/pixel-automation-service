@@ -1,5 +1,6 @@
 ﻿using Pixel.Persistence.Core.Models;
 using Pixel.Persistence.Core.Request;
+using Pixel.Persistence.Core.Response;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 
@@ -29,7 +30,7 @@ namespace Pixel.Persistence.Respository
         /// </summary>
         /// <param name="queryParameter"></param>
         /// <returns></returns>
-        Task<IEnumerable<SessionTemplate>> GetTemplatesAsync(GetTemplatesRequest queryParameter);
+        Task<PagedList<SessionTemplate>> GetTemplatesAsync(GetTemplatesRequest queryParameter);
 
         /// <summary>
         /// Get all the <see cref="SessionTemplate"/> stored in database

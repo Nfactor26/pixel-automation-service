@@ -41,9 +41,7 @@ namespace Pixel.Persistence.Services.Api.Controllers
         [HttpGet]
         public async Task<PagedList<TestResult>> Get([FromQuery] TestResultRequest queryParameter)
         {
-            var count = await testResultsRepository.GetCountAsync(queryParameter);
-            var sessions = await testResultsRepository.GetTestResultsAsync(queryParameter);
-            return new PagedList<TestResult>(sessions, (int)count, queryParameter.CurrentPage, queryParameter.PageSize);
+            return await testResultsRepository.GetTestResultsAsync(queryParameter);
         }
 
         /// <summary>

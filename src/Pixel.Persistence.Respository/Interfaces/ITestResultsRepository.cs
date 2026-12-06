@@ -1,5 +1,6 @@
 ﻿using Pixel.Persistence.Core.Models;
 using Pixel.Persistence.Core.Request;
+using Pixel.Persistence.Core.Response;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 
@@ -29,14 +30,7 @@ namespace Pixel.Persistence.Respository
         /// </summary>
         /// <param name="queryParameter"></param>
         /// <returns></returns>
-        Task<IEnumerable<TestResult>> GetTestResultsAsync(TestResultRequest queryParameter);
-
-        /// <summary>
-        /// Get the count of <see cref="TestResult"/> matching the criteria specified by the query
-        /// </summary>
-        /// <param name="queryParameter"></param>
-        /// <returns></returns>
-        Task<long> GetCountAsync(TestResultRequest queryParameter);
+        Task<PagedList<TestResult>> GetTestResultsAsync(TestResultRequest queryParameter);
 
         /// <summary>
         /// Store the <see cref="TestResult"/> data to database

@@ -4,6 +4,7 @@ using MongoDB.Driver;
 using MongoDB.Driver.Linq;
 using Pixel.Persistence.Core.Models;
 using Pixel.Persistence.Core.Request;
+using Pixel.Persistence.Core.Response;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -43,7 +44,7 @@ namespace Pixel.Persistence.Respository
         }
 
         /// <inheritdoc/>
-        public async Task<IEnumerable<SessionTemplate>> GetTemplatesAsync(GetTemplatesRequest queryParameter)
+        public async Task<PagedList<SessionTemplate>> GetTemplatesAsync(GetTemplatesRequest queryParameter)
         {
             Guard.Argument(queryParameter).NotNull();
 
@@ -55,9 +56,9 @@ namespace Pixel.Persistence.Respository
                 filter = filterBuilder.Or(filter, filterBuilder.Regex(t => t.ProjectName, new MongoDB.Bson.BsonRegularExpression(queryParameter.TemplateFilter)));
             }           
             var sort = Builders<SessionTemplate>.Sort.Descending(nameof(SessionTemplate.Name));
-            var all = templates.Find(filter).Sort(sort).Skip(queryParameter.Skip).Limit(queryParameter.Take);
-            var result = await all.ToListAsync();
-            return result ?? Enumerable.Empty<SessionTemplate>();
+            return await MongoPagedList.GetPageAsync(
+                templates, filter, sort, queryParameter.Skip, queryParameter.Take,
+                queryParameter.CurrentPage, queryParameter.PageSize);
         }
 
         /// <inheritdoc/>

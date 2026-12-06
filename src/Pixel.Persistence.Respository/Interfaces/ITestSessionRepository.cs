@@ -1,5 +1,6 @@
 ﻿using Pixel.Persistence.Core.Models;
 using Pixel.Persistence.Core.Request;
+using Pixel.Persistence.Core.Response;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 
@@ -21,14 +22,7 @@ namespace Pixel.Persistence.Respository
         /// Get all the available <see cref="TestSession"/> matching specified search criteria in <see cref="TestSessionRequest"/>
         /// </summary>
         /// <returns>Collection of <see cref="TestSession"/> available in database matching specified search criteria</returns>
-        Task<IEnumerable<TestSession>> GetTestSessionsAsync(TestSessionRequest queryParameter);
-
-        /// <summary>
-        /// Get the count of records matching specified search criteria
-        /// </summary>
-        /// <param name="queryParameter"></param>
-        /// <returns></returns>
-        Task<long> GetCountAsync(TestSessionRequest queryParameter);
+        Task<PagedList<TestSession>> GetTestSessionsAsync(TestSessionRequest queryParameter);
 
         /// <summary>
         /// Get the sessionId's of the <see cref="TestSession"/> which are not yet processed for statistics

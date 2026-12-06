@@ -8,7 +8,6 @@ using Pixel.Persistence.Core.Response;
 using Pixel.Persistence.Respository.Interfaces;
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -78,8 +77,7 @@ namespace Pixel.Persistence.Services.Api.Controllers
         [HttpGet("paged")]
         public async Task<PagedList<TemplateHandler>> Get([FromQuery] GetHandlersRequest queryParameter)
         {
-            var handlers = await handlersRepository.GetHandlersAsync(queryParameter);
-            return new PagedList<TemplateHandler>(handlers, handlers.Count(), queryParameter.CurrentPage, queryParameter.PageSize);
+            return await handlersRepository.GetHandlersAsync(queryParameter);
         }              
 
         [HttpPost]
