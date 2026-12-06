@@ -21,7 +21,6 @@ namespace Pixel.Persistence.Services.Api.Services;
 public class PurgeDataService : IHostedService, IDisposable
 {
     private readonly ILogger logger;
-    private readonly IMongoClient mongoClient;  
     private readonly RetentionPolicy retentionPolicy;
 
     private readonly IMongoCollection<TestSession> sessionsCollection;
@@ -34,16 +33,15 @@ public class PurgeDataService : IHostedService, IDisposable
     /// constructor
     /// </summary>
     /// <param name="logger"></param>
+    /// <param name="database"></param>
     /// <param name="dbSettings"></param>
     /// <param name="retentionPolicy"></param>
-    public PurgeDataService(ILogger<PurgeDataService> logger, IOptions<MongoDbSettings> dbSettings, IOptions<RetentionPolicy> retentionPolicy)
+    public PurgeDataService(ILogger<PurgeDataService> logger, IMongoDatabase database, IOptions<MongoDbSettings> dbSettings, IOptions<RetentionPolicy> retentionPolicy)
     {
         this.logger = Guard.Argument(logger).NotNull().Value;           
         this.retentionPolicy = Guard.Argument(retentionPolicy).NotNull().Value.Value;
         var mongoDbSettings = Guard.Argument(dbSettings).NotNull().Value.Value;
        
-        this.mongoClient = new MongoClient(mongoDbSettings.ConnectionString);
-        var database = mongoClient.GetDatabase(mongoDbSettings.DatabaseName);
         sessionsCollection = database.GetCollection<TestSession>(mongoDbSettings.SessionsCollectionName);
         testResults = database.GetCollection<TestResult>(mongoDbSettings.TestResultsCollectionName);
         traceImagesBucket = new GridFSBucket(database, new GridFSBucketOptions
@@ -76,20 +74,6 @@ public class PurgeDataService : IHostedService, IDisposable
         {
             try
             {
-                //using (var session = await mongoClient.StartSessionAsync())
-                //{
-                //    try
-                //    {
-                //        session.StartTransaction();
-
-                //        await session.CommitTransactionAsync();
-                //    }
-                //    catch (Exception ex)
-                //    {
-                //        logger.LogError(ex, "There was an error while trying to cleanup older test session data");
-                //        await session.AbortTransactionAsync();
-                //    }
-                //}
                 await DeleteSesssions(DateTime.Now.Subtract(TimeSpan.FromDays(retentionPolicy.TestSessionRetentionPeriod)));
             }
             catch (Exception ex)

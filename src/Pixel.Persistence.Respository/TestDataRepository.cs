@@ -28,11 +28,9 @@ namespace Pixel.Persistence.Respository
         /// </summary>
         /// <param name="logger"></param>
         /// <param name="dbSettings"></param>
-        public TestDataRepository(ILogger<TestFixtureRepository> logger, IMongoDbSettings dbSettings, IReferencesRepository referencesRepository)
+        public TestDataRepository(ILogger<TestFixtureRepository> logger, IMongoDbSettings dbSettings, IMongoDatabase database, IReferencesRepository referencesRepository)
         {
             this.logger = Guard.Argument(logger, nameof(logger)).NotNull().Value;
-            var client = new MongoClient(dbSettings.ConnectionString);
-            var database = client.GetDatabase(dbSettings.DatabaseName);
             this.testDataCollection = database.GetCollection<TestDataSource>(dbSettings.TestDataCollectionName);
             this.testsCollection = database.GetCollection<TestCase>(dbSettings.TestsCollectionName);
             this.referencesRepository = Guard.Argument(referencesRepository, nameof(referencesRepository)).NotNull().Value;

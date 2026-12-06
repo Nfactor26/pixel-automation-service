@@ -13,10 +13,8 @@ namespace Pixel.Persistence.Respository
     {
         private readonly IMongoCollection<TestSession> sessionsCollection;
 
-        public TestSessionRespository(IMongoDbSettings dbSettings)
+        public TestSessionRespository(IMongoDbSettings dbSettings, IMongoDatabase database)
         {
-            var client = new MongoClient(dbSettings.ConnectionString);
-            var database = client.GetDatabase(dbSettings.DatabaseName);
             sessionsCollection = database.GetCollection<TestSession>(dbSettings.SessionsCollectionName);
         }
 

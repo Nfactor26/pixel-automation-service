@@ -31,7 +31,7 @@ namespace Pixel.Persistence.Respository
         /// </summary>
         /// <param name="logger"></param>
         /// <param name="dbSettings"></param>
-        public ProjectsRepository(ILogger<ProjectsRepository> logger, IMongoDbSettings dbSettings,
+        public ProjectsRepository(ILogger<ProjectsRepository> logger, IMongoDbSettings dbSettings, IMongoDatabase database,
             ITestFixtureRepository fixturesRepository, ITestCaseRepository testCaseRepository, IReferencesRepository referencesRepository,
             ITestDataRepository testDataRepository, IProjectFilesRepository projectFilesRepository)
         {
@@ -42,9 +42,6 @@ namespace Pixel.Persistence.Respository
             this.referencesRepository = Guard.Argument(referencesRepository, nameof(referencesRepository)).NotNull().Value;
             this.testDataRepository = Guard.Argument(testDataRepository, nameof(testDataRepository)).NotNull().Value;
             this.projectFilesRepository = Guard.Argument(projectFilesRepository, nameof(projectFilesRepository)).NotNull().Value;
-
-            var client = new MongoClient(dbSettings.ConnectionString);
-            var database = client.GetDatabase(dbSettings.DatabaseName);
             projectsCollection = database.GetCollection<AutomationProject>(dbSettings.AutomationProjectCollectionName);
         }
 

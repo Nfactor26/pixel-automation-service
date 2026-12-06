@@ -20,10 +20,8 @@ namespace Pixel.Persistence.Respository
         /// constructor
         /// </summary>
         /// <param name="dbSettings"></param>
-        public TestResultsRepository(IMongoDbSettings dbSettings)
+        public TestResultsRepository(IMongoDbSettings dbSettings, IMongoDatabase database)
         {
-            var client = new MongoClient(dbSettings.ConnectionString);
-            var database = client.GetDatabase(dbSettings.DatabaseName);
             testResults = database.GetCollection<TestResult>(dbSettings.TestResultsCollectionName);
             traceImagesBucket = new GridFSBucket(database, new GridFSBucketOptions
             {

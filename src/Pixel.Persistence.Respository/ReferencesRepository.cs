@@ -22,11 +22,9 @@ public class ReferencesRepository : IReferencesRepository
     /// </summary>
     /// <param name="logger"></param>
     /// <param name="dbSettings"></param>
-    public ReferencesRepository(ILogger<ReferencesRepository> logger, IMongoDbSettings dbSettings)
+    public ReferencesRepository(ILogger<ReferencesRepository> logger, IMongoDbSettings dbSettings, IMongoDatabase database)
     {
         this.logger = Guard.Argument(logger, nameof(logger)).NotNull().Value;
-        var client = new MongoClient(dbSettings.ConnectionString);
-        var database = client.GetDatabase(dbSettings.DatabaseName);
         referencesCollection = database.GetCollection<ProjectReferences>(dbSettings.ProjectReferencesCollectionName);        
     }
 

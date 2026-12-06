@@ -18,15 +18,12 @@ namespace Pixel.Persistence.Respository
         private readonly IControlRepository controlRepository;
         private readonly IPrefabsRepository prefabsRepository;      
 
-        public ApplicationRepository(ILogger<ApplicationRepository> logger, IMongoDbSettings dbSettings, 
+        public ApplicationRepository(ILogger<ApplicationRepository> logger, IMongoDbSettings dbSettings, IMongoDatabase database,
             IControlRepository controlRepository, IPrefabsRepository prefabsRepository)
         {
             this.logger = Guard.Argument(logger, nameof(logger)).NotNull().Value;
             this.controlRepository = Guard.Argument(controlRepository, nameof(controlRepository)).NotNull().Value;
             this.prefabsRepository = Guard.Argument(prefabsRepository, nameof(prefabsRepository)).NotNull().Value;
-            
-            var client = new MongoClient(dbSettings.ConnectionString);
-            var database = client.GetDatabase(dbSettings.DatabaseName);
             applicationsCollection = database.GetCollection<BsonDocument>(dbSettings.ApplicationsCollectionName);
             referencesCollection = database.GetCollection<ProjectReferences>(dbSettings.ProjectReferencesCollectionName);         
         }

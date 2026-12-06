@@ -20,11 +20,9 @@ namespace Pixel.Persistence.Respository
         /// constructor
         /// </summary>
         /// <param name="dbSettings"></param>
-        public TemplateRepository(ILogger<TemplateRepository> logger, IMongoDbSettings dbSettings)
+        public TemplateRepository(ILogger<TemplateRepository> logger, IMongoDbSettings dbSettings, IMongoDatabase database)
         {
             this.logger = Guard.Argument(logger, nameof(logger)).NotNull().Value;
-            var client = new MongoClient(dbSettings.ConnectionString);
-            var database = client.GetDatabase(dbSettings.DatabaseName);
             templates = database.GetCollection<SessionTemplate>(dbSettings.TemplatesCollectionName);
         }
 

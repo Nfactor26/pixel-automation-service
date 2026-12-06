@@ -29,11 +29,9 @@ public class TemplateHandlerRepository : ITemplateHandlerRepository
     /// </summary>
     /// <param name="logger"></param>
     /// <param name="dbSettings"></param>
-    public TemplateHandlerRepository(ILogger<TemplateHandlerRepository> logger, IMongoDbSettings dbSettings)
+    public TemplateHandlerRepository(ILogger<TemplateHandlerRepository> logger, IMongoDbSettings dbSettings, IMongoDatabase database)
     {
         this.logger = Guard.Argument(logger, nameof(logger)).NotNull().Value;
-        var client = new MongoClient(dbSettings.ConnectionString);
-        var database = client.GetDatabase(dbSettings.DatabaseName);
         handlersCollection = database.GetCollection<TemplateHandler>(dbSettings.TemplateHandlersName);
     }
 

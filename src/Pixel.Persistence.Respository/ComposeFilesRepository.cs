@@ -22,11 +22,9 @@ public class ComposeFilesRepository : IComposeFilesRepository
     /// </summary>
     /// <param name="logger"></param>
     /// <param name="dbSettings"></param>
-    public ComposeFilesRepository(ILogger<ComposeFilesRepository> logger, IMongoDbSettings dbSettings)
+    public ComposeFilesRepository(ILogger<ComposeFilesRepository> logger, IMongoDbSettings dbSettings, IMongoDatabase database)
     {
         this.logger = Guard.Argument(logger, nameof(logger)).NotNull().Value;
-        var client = new MongoClient(dbSettings.ConnectionString);
-        var database = client.GetDatabase(dbSettings.DatabaseName);
         this.bucket = new GridFSBucket(database, new GridFSBucketOptions
         {
             BucketName = dbSettings.ComposeFilesBucketName

@@ -27,13 +27,11 @@ namespace Pixel.Persistence.Respository
         /// </summary>
         /// <param name="logger"></param>
         /// <param name="dbSettings"></param>
-        public PrefabsRepository(ILogger<PrefabsRepository> logger, IMongoDbSettings dbSettings,
+        public PrefabsRepository(ILogger<PrefabsRepository> logger, IMongoDbSettings dbSettings, IMongoDatabase database,
             IPrefabFilesRepository prefabFilesRepository, IReferencesRepository referencesRepository)
         {
             Guard.Argument(dbSettings, nameof(dbSettings)).NotNull();
-            this.logger = Guard.Argument(logger, nameof(logger)).NotNull().Value;           
-            var client = new MongoClient(dbSettings.ConnectionString);
-            var database = client.GetDatabase(dbSettings.DatabaseName);
+            this.logger = Guard.Argument(logger, nameof(logger)).NotNull().Value;
             this.prefabsCollection = database.GetCollection<PrefabProject>(dbSettings.PrefabProjectsCollectionName);
             this.prefabFilesRepossitory = Guard.Argument(prefabFilesRepository, nameof(prefabFilesRepository)).NotNull().Value;
             this.referencesRepository = Guard.Argument(referencesRepository, nameof(referencesRepository)).NotNull().Value;

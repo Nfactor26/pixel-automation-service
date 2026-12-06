@@ -28,11 +28,9 @@ public class TestCaseRepository : ITestCaseRepository
     /// </summary>
     /// <param name="logger"></param>
     /// <param name="dbSettings"></param>
-    public TestCaseRepository(ILogger<TestFixtureRepository> logger, IMongoDbSettings dbSettings)
+    public TestCaseRepository(ILogger<TestFixtureRepository> logger, IMongoDbSettings dbSettings, IMongoDatabase database)
     {
         this.logger = Guard.Argument(logger, nameof(logger)).NotNull().Value;
-        var client = new MongoClient(dbSettings.ConnectionString);
-        var database = client.GetDatabase(dbSettings.DatabaseName);
         this.testsCollection = database.GetCollection<TestCase>(dbSettings.TestsCollectionName);
         this.fixturesCollection = database.GetCollection<TestFixture>(dbSettings.FixturesCollectionName);
     }

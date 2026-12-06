@@ -15,11 +15,9 @@ namespace Pixel.Persistence.Respository
         private readonly ITestSessionRepository testSessionRepository;
         private readonly IMongoCollection<TestStatistics> testStatistics;
 
-        public TestStatisticsRepository(IMongoDbSettings dbSettings, ITestSessionRepository testSessionRepository, ITestResultsRepository testResultsRepository)
+        public TestStatisticsRepository(IMongoDbSettings dbSettings, IMongoDatabase database, ITestSessionRepository testSessionRepository, ITestResultsRepository testResultsRepository)
         {
             Guard.Argument(dbSettings).NotNull();
-            var client = new MongoClient(dbSettings.ConnectionString);
-            var database = client.GetDatabase(dbSettings.DatabaseName);
             this.testStatistics = database.GetCollection<TestStatistics>(dbSettings.TestStatisticsCollectionName);
             this.testSessionRepository = Guard.Argument(testSessionRepository).NotNull().Value;
             this.testResultsRepository = Guard.Argument(testResultsRepository).NotNull().Value;
