@@ -30,4 +30,38 @@ jobs:
     - name: Build
       run: dotnet build Pixel.Automation.Service.sln --no-restore
     - name: Test
-      run: dotnet test Pixel.Automation.Service.sln --no-build --verbosity normal
+      run: dotnet test Pixel.Automation.Service.sln --no-build --filter "TestCategory!=Integration" --verbosity normal
+
+  repository-coverage:
+    runs-on: ubuntu-latest
+    services:
+      mongo:
+        image: mongo:9.0.4
+        ports:
+          - 27017/tcp
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping: 1})'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-dotnet@v3
+      with:
+        dotnet-version: '10.0.x'
+    - name: Run tests and collect repository coverage
+      env:
+        PIXEL_TEST_MONGODB_URI: mongodb://127.0.0.1:${{ job.services.mongo.ports[27017] }}/?serverSelectionTimeoutMS=20000
+        PIXEL_TEST_HTTP: '1'
+      run: >-
+        dotnet test tests/Pixel.Persistence.Tests/Pixel.Persistence.Tests.csproj
+        --settings tests/RepositoryCoverage.runsettings
+        --collect "XPlat Code Coverage"
+        --logger "trx;LogFileName=tests.trx"
+        --results-directory repository-coverage
+    - name: Upload test and coverage reports
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: repository-coverage
+        path: repository-coverage
