@@ -14,32 +14,81 @@ namespace Pixel.Persistence.Tests.Integration;
 
 public partial class MongoRepositoryIntegrationTests
 {
-    [TestCase("missing", Description = "Rejects an update for a missing control and leaves the collection without that control.")]
-    [TestCase("active", Description = "Updates the stored name and increments the revision of an active control.")]
-    [TestCase("deleted", Description = "Rejects an update for a soft-deleted control and preserves its stored fields.")]
-    public async Task ControlUpdateOnlyChangesAnExistingActiveControl(string state)
+    [TestCase("second-inserted", Description = "Updates the second-inserted version and leaves the first version unchanged.")]
+    [TestCase("missing-exact-version", Description = "Rejects a missing exact version even when a sibling version is active.")]
+    [TestCase("deleted-exact-version", Description = "Rejects a deleted exact version even when a sibling version is active.")]
+    [TestCase("deleted-sibling", Description = "Updates an active exact version when a sibling version is deleted.")]
+    [TestCase("single-version", Description = "Updates the only stored version of the control.")]
+    [TestCase("legacy-active", Description = "Updates a legacy control whose IsDeleted field is absent.")]
+    public async Task ControlUpdateTargetsOnlyTheExactActiveVersion(string scenario)
     {
         var repository = new ControlRepository(NullLogger<ControlRepository>.Instance, settings, database);
         var application = Guid.NewGuid().ToString("N");
-        var update = NewControl(application, "field", "1.0", "Renamed");
-        if (state != "missing")
-            await repository.AddControl(NewControl(application, "field", "1.0", "Original", state == "deleted"));
+        var controls = database.GetCollection<BsonDocument>(settings.ControlsCollectionName);
+        var targetVersion = scenario == "single-version" ? "1.0" : "2.0.0.0";
+        var first = NewControl(application, "field", "1.0", "First", scenario == "deleted-sibling");
+        first.Add("CustomSiblingField", "leave-unchanged");
+        await repository.AddControl(first);
+        if (scenario != "single-version" && scenario != "missing-exact-version")
+        {
+            var second = NewControl(application, "field", targetVersion, "Second", scenario == "deleted-exact-version");
+            second.Add("CustomTargetField", "preserve");
+            if (scenario == "legacy-active")
+            {
+                second.Remove("IsDeleted");
+                second.Add("LastUpdated", new DateTime(2019, 1, 2, 3, 4, 5, DateTimeKind.Utc));
+                second.Add("Revision", 1);
+                await controls.InsertOneAsync(second);
+            }
+            else
+            {
+                await repository.AddControl(second);
+            }
+        }
 
-        if (state == "active")
+        var originalTimestamp = new DateTime(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+        await controls.UpdateOneAsync(
+            Builders<BsonDocument>.Filter.Eq("ApplicationId", application) & Builders<BsonDocument>.Filter.Eq("Version", targetVersion),
+            Builders<BsonDocument>.Update.Set("LastUpdated", originalTimestamp));
+        var scope = Builders<BsonDocument>.Filter.Eq("ApplicationId", application) & Builders<BsonDocument>.Filter.Eq("ControlId", "field");
+        var before = await controls.Find(scope).ToListAsync();
+
+        var update = NewControl(application, "field", targetVersion, "Renamed");
+        update["ControlImage"] = "preview-updated.png";
+        update["GroupName"] = "Updated group";
+        update["ControlDetails"] = new BsonDocument("Locator", new BsonDocument("Css", "#renamed"));
+
+        var shouldUpdate = scenario == "second-inserted" || scenario == "deleted-sibling" || scenario == "single-version" || scenario == "legacy-active";
+        if (shouldUpdate)
             await repository.UpdateControl(update);
         else
-            Assert.ThrowsAsync<InvalidOperationException>(() => repository.UpdateControl(update));
-
-        var controls = database.GetCollection<BsonDocument>(settings.ControlsCollectionName);
-        var stored = await controls.Find(Builders<BsonDocument>.Filter.Eq("ApplicationId", application)).SingleOrDefaultAsync();
-        if (state == "missing")
         {
-            Assert.That(stored, Is.Null);
+            var error = Assert.ThrowsAsync<InvalidOperationException>(() => repository.UpdateControl(update));
+            Assert.That(error.Message, Does.Contain($"version '{targetVersion}'").And.Contain("does not exist or is deleted"));
+        }
+
+        var stored = await controls.Find(scope).ToListAsync();
+        if (!shouldUpdate)
+        {
+            Assert.That(stored, Has.Count.EqualTo(scenario == "missing-exact-version" ? 1 : 2));
+            Assert.That(stored, Is.EqualTo(before));
             return;
         }
-        Assert.That(stored["ControlName"].AsString, Is.EqualTo(state == "active" ? "Renamed" : "Original"));
-        Assert.That(stored["Revision"].AsInt32, Is.EqualTo(state == "active" ? 2 : 1));
-        Assert.That(stored["IsDeleted"].AsBoolean, Is.EqualTo(state == "deleted"));
+
+        var target = stored.Single(document => document["Version"] == targetVersion);
+        Assert.Multiple(() =>
+        {
+            Assert.That(target["ControlName"].AsString, Is.EqualTo("Renamed"));
+            Assert.That(target["ControlImage"].AsString, Is.EqualTo("preview-updated.png"));
+            Assert.That(target["GroupName"].AsString, Is.EqualTo("Updated group"));
+            Assert.That(target["ControlDetails"]["Locator"]["Css"].AsString, Is.EqualTo("#renamed"));
+            Assert.That(target["LastUpdated"].ToUniversalTime(), Is.GreaterThan(originalTimestamp));
+            Assert.That(target["Revision"].AsInt32, Is.EqualTo(2));
+            if (scenario == "second-inserted")
+                Assert.That(target["CustomTargetField"].AsString, Is.EqualTo("preserve"));
+        });
+        foreach (var siblingBefore in before.Where(document => document["Version"].AsString != targetVersion))
+            Assert.That(stored.Single(document => document["Version"] == siblingBefore["Version"]), Is.EqualTo(siblingBefore));
     }
 
     [TestCase("", Description = "Rejects empty input for both control creation and update.")]

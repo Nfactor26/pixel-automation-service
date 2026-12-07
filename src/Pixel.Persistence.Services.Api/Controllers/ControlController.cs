@@ -108,6 +108,10 @@ namespace Pixel.Persistence.Services.Api.Controllers
                 await controlRepository.UpdateControl(controlDescription);
                 return Ok();
             }
+            catch (ArgumentException ex)
+            {
+                return Problem(ex.Message, statusCode: StatusCodes.Status400BadRequest);
+            }
             catch (Exception ex)
             {
                 logger.LogError(ex, ex.Message);

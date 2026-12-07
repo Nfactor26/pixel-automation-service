@@ -36,15 +36,6 @@ namespace Pixel.Persistence.Respository
 
         }
 
-        async Task<bool> CheckControlExists(string applicationId, string controlId)
-        {
-            Guard.Argument(applicationId, nameof(applicationId)).NotNull().NotWhiteSpace();
-            Guard.Argument(controlId, nameof(controlId)).NotNull().NotWhiteSpace();
-            var filter = CreateControlFilter(applicationId, controlId);
-            var count = await controlsCollection.CountDocumentsAsync(filter);
-            return count > 0;
-        }
-
         async Task<bool> CheckControlVersionExists(string applicationId, string controlId, string controlVersion)
         {
             Guard.Argument(applicationId, nameof(applicationId)).NotNull().NotWhiteSpace();
@@ -177,17 +168,17 @@ namespace Pixel.Persistence.Respository
        
             if (BsonDocument.TryParse(controlData.ToString(), out BsonDocument document))
             {
-                string applicationId = document["ApplicationId"].AsString;
-                string controlId = document["ControlId"].AsString;             
-                if (!await CheckControlExists(applicationId, controlId))
+                string applicationId = Guard.Argument(document["ApplicationId"].AsString, "ApplicationId").NotNull().NotWhiteSpace().Value;
+                string controlId = Guard.Argument(document["ControlId"].AsString, "ControlId").NotNull().NotWhiteSpace().Value;
+                if (!document.TryGetValue("Version", out var versionValue) || !versionValue.IsString ||
+                    !System.Version.TryParse(versionValue.AsString, out _))
                 {
-                    throw new InvalidOperationException($"Controld with Id : {controlId} already exists");
+                    throw new ArgumentException("Control Version is required and must be a valid version string.", nameof(controlData));
                 }
-                if(await IsControlDeleted(applicationId, controlId))
-                {
-                    throw new InvalidOperationException($"Controld with Id : {controlId} is marked deleted");
-                }    
-                var filter = CreateControlFilter(applicationId, controlId);
+
+                string controlVersion = versionValue.AsString;
+                var filter = CreateControlFilter(applicationId, controlId, controlVersion) &
+                             Builders<BsonDocument>.Filter.Ne(x => x["IsDeleted"], true);
                 var updateDefinition = Builders<BsonDocument>.Update
                  .Set(x => x["ControlName"], document["ControlName"])
                  .Set(x => x["GroupName"], document["GroupName"])
@@ -197,6 +188,10 @@ namespace Pixel.Persistence.Respository
                  .Set(x => x["LastUpdated"], DateTime.UtcNow)
                  .Inc(x => x["Revision"], 1);
                 var result = await controlsCollection.FindOneAndUpdateAsync(filter, updateDefinition);
+                if (result == null)
+                {
+                    throw new InvalidOperationException($"Control '{controlId}' version '{controlVersion}' does not exist or is deleted.");
+                }
                 logger.LogInformation("Control : '{0}' was updated with result : '{1}'", document["ControlName"].AsString, result);
                 return;
             }

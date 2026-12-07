@@ -44,9 +44,9 @@ public interface IControlRepository
     Task AddControl(object controlData);
 
     /// <summary>
-    /// Update Control data
+    /// Updates the exact saved control version if it is active.
     /// </summary>
-    /// <param name="controlData"></param>     
+    /// <param name="controlData">The control description, including its application ID, control ID, and saved version string.</param>
     /// <returns></returns>
     Task UpdateControl(object controlData);
 
