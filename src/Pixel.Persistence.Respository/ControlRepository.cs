@@ -24,11 +24,9 @@ namespace Pixel.Persistence.Respository
         /// constructor
         /// </summary>
         /// <param name="dbSettings"></param>
-        public ControlRepository(ILogger<ControlRepository> logger, IMongoDbSettings dbSettings)
+        public ControlRepository(ILogger<ControlRepository> logger, IMongoDbSettings dbSettings, IMongoDatabase database)
         {
             this.logger = Guard.Argument(logger, nameof(logger)).NotNull().Value;
-            var client = new MongoClient(dbSettings.ConnectionString);
-            var database = client.GetDatabase(dbSettings.DatabaseName);
             controlsCollection = database.GetCollection<BsonDocument>(dbSettings.ControlsCollectionName);
             referencesCollection = database.GetCollection<ProjectReferences>(dbSettings.ProjectReferencesCollectionName);
             imageBucket = new GridFSBucket(database, new GridFSBucketOptions

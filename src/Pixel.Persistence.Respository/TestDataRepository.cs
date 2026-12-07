@@ -28,11 +28,9 @@ namespace Pixel.Persistence.Respository
         /// </summary>
         /// <param name="logger"></param>
         /// <param name="dbSettings"></param>
-        public TestDataRepository(ILogger<TestFixtureRepository> logger, IMongoDbSettings dbSettings, IReferencesRepository referencesRepository)
+        public TestDataRepository(ILogger<TestFixtureRepository> logger, IMongoDbSettings dbSettings, IMongoDatabase database, IReferencesRepository referencesRepository)
         {
             this.logger = Guard.Argument(logger, nameof(logger)).NotNull().Value;
-            var client = new MongoClient(dbSettings.ConnectionString);
-            var database = client.GetDatabase(dbSettings.DatabaseName);
             this.testDataCollection = database.GetCollection<TestDataSource>(dbSettings.TestDataCollectionName);
             this.testsCollection = database.GetCollection<TestCase>(dbSettings.TestsCollectionName);
             this.referencesRepository = Guard.Argument(referencesRepository, nameof(referencesRepository)).NotNull().Value;
@@ -45,10 +43,9 @@ namespace Pixel.Persistence.Respository
             Guard.Argument(projectVersion, nameof(projectVersion)).NotNull().NotEmpty();
             Guard.Argument(dataSSourceId, nameof(dataSSourceId)).NotNull().NotEmpty();
 
-            var filter = Builders<TestDataSource>.Filter.And(Builders<TestDataSource>.Filter.Eq(x => x.ProjectId, projectId),
-                                Builders<TestDataSource>.Filter.Eq(x => x.ProjectVersion, projectVersion),
-                                Builders<TestDataSource>.Filter.Eq(x => x.DataSourceId, dataSSourceId));
-            return (await testDataCollection.FindAsync(filter, FindOptions, cancellationToken)).FirstOrDefault();
+            var filter = ProjectVersionFilter.For<TestDataSource>(projectId, projectVersion, x => x.ProjectId, x => x.ProjectVersion)
+                & Builders<TestDataSource>.Filter.Eq(x => x.DataSourceId, dataSSourceId);
+            return await (await testDataCollection.FindAsync(filter, FindOptions, cancellationToken)).FirstOrDefaultAsync(cancellationToken);
         }
 
         /// <inheritdoc/>  
@@ -57,10 +54,9 @@ namespace Pixel.Persistence.Respository
             Guard.Argument(projectId, nameof(projectId)).NotNull().NotEmpty();
             Guard.Argument(projectVersion, nameof(projectVersion)).NotNull().NotEmpty();
 
-            var filter = Builders<TestDataSource>.Filter.And(Builders<TestDataSource>.Filter.Eq(x => x.ProjectId, projectId),
-                                Builders<TestDataSource>.Filter.Eq(x => x.ProjectVersion, projectVersion),
-                                Builders<TestDataSource>.Filter.Eq(x => x.Name, name));
-            return (await testDataCollection.FindAsync(filter, FindOptions, cancellationToken)).FirstOrDefault();
+            var filter = ProjectVersionFilter.For<TestDataSource>(projectId, projectVersion, x => x.ProjectId, x => x.ProjectVersion)
+                & Builders<TestDataSource>.Filter.Eq(x => x.Name, name);
+            return await (await testDataCollection.FindAsync(filter, FindOptions, cancellationToken)).FirstOrDefaultAsync(cancellationToken);
         }
 
         /// <inheritdoc/>  
@@ -69,11 +65,10 @@ namespace Pixel.Persistence.Respository
             Guard.Argument(projectId, nameof(projectId)).NotNull().NotEmpty();
             Guard.Argument(projectVersion, nameof(projectVersion)).NotNull().NotEmpty();
 
-            var filter = Builders<TestDataSource>.Filter.And(Builders<TestDataSource>.Filter.Eq(x => x.ProjectId, projectId),
-                Builders<TestDataSource>.Filter.Eq(x => x.ProjectVersion, projectVersion)) &
+            var filter = ProjectVersionFilter.For<TestDataSource>(projectId, projectVersion, x => x.ProjectId, x => x.ProjectVersion) &
                 Builders<TestDataSource>.Filter.Gt(x => x.LastUpdated, laterThan);
             var dataSources = await testDataCollection.FindAsync(filter, FindOptions, cancellationToken);
-            return await dataSources.ToListAsync();
+            return await dataSources.ToListAsync(cancellationToken);
         }
 
         /// <inheritdoc/>  
@@ -122,16 +117,14 @@ namespace Pixel.Persistence.Respository
 
             var testDataSource = await FindByIdAsync(projectId, projectVersion, dataSource.DataSourceId, cancellationToken);
 
-            var filter = Builders<TestDataSource>.Filter.And(Builders<TestDataSource>.Filter.Eq(x => x.ProjectId, projectId),
-                                 Builders<TestDataSource>.Filter.Eq(x => x.ProjectVersion, projectVersion),
-                                 Builders<TestDataSource>.Filter.Eq(x => x.DataSourceId, dataSource.DataSourceId));
+            var filter = ProjectVersionFilter.For<TestDataSource>(projectId, projectVersion, x => x.ProjectId, x => x.ProjectVersion)
+                & Builders<TestDataSource>.Filter.Eq(x => x.DataSourceId, dataSource.DataSourceId);
             var updateDefinition = Builders<TestDataSource>.Update
               .Set(t => t.Name, dataSource.Name)
               .Set(t => t.ScriptFile, dataSource.ScriptFile)
               .Set(t => t.MetaData, dataSource.MetaData)
-              .Set(t => t.DataSource, dataSource.DataSource)
-              .Set(t => t.LastUpdated, DateTime.UtcNow)
-              .Inc(t => t.Revision, 1);
+              .Set(t => t.DataSource, dataSource.DataSource);
+            updateDefinition = ProjectDocumentUpdate.SetLastUpdatedAndIncrementRevision(updateDefinition);
             var result = await testDataCollection.FindOneAndUpdateAsync(filter, updateDefinition, FindOneAndUpdateOptions, cancellationToken);
             logger.LogInformation("Test data source : {0} was updated for version {1} of project {2}", testDataSource.Name, projectVersion, projectId);
         }
@@ -146,23 +139,20 @@ namespace Pixel.Persistence.Respository
             var testDataSource = await FindByIdAsync(projectId, projectVersion, dataSourceId, cancellationToken);
 
             //Check if any of the test case is using the data source
-            var filter = Builders<TestCase>.Filter.Eq(x => x.TestDataId, dataSourceId) 
-                        & Builders<TestCase>.Filter.Eq(x => x.ProjectId, projectId)
-                        & Builders<TestCase>.Filter.Eq(x => x.ProjectVersion, projectVersion);
-            long count = await this.testsCollection.CountDocumentsAsync(filter);
+            var filter = ProjectVersionFilter.For<TestCase>(projectId, projectVersion, x => x.ProjectId, x => x.ProjectVersion)
+                        & Builders<TestCase>.Filter.Eq(x => x.TestDataId, dataSourceId);
+            long count = await this.testsCollection.CountDocumentsAsync(filter, cancellationToken: cancellationToken);
             if (count > 0)
             {
                 throw new InvalidOperationException($"Test data source : {testDataSource.Name} is in use by {count} test cases");
             }
 
-            var fixtureFilter = Builders<TestDataSource>.Filter.And(Builders<TestDataSource>.Filter.Eq(x => x.ProjectId, projectId),
-                                 Builders<TestDataSource>.Filter.Eq(x => x.ProjectVersion, projectVersion),
-                                 Builders<TestDataSource>.Filter.Eq(x => x.DataSourceId, dataSourceId));
+            var fixtureFilter = ProjectVersionFilter.For<TestDataSource>(projectId, projectVersion, x => x.ProjectId, x => x.ProjectVersion)
+                & Builders<TestDataSource>.Filter.Eq(x => x.DataSourceId, dataSourceId);
 
             var updateDefinition = Builders<TestDataSource>.Update
-                .Set(t => t.IsDeleted, true)
-                .Set(t => t.LastUpdated, DateTime.UtcNow)
-                .Inc(t => t.Revision, 1);
+                .Set(t => t.IsDeleted, true);
+            updateDefinition = ProjectDocumentUpdate.SetLastUpdatedAndIncrementRevision(updateDefinition);
 
             await testDataCollection.FindOneAndUpdateAsync(fixtureFilter, updateDefinition, FindOneAndUpdateOptions, cancellationToken);
             await referencesRepository.DeleteDataSourceAsync(projectId, projectVersion, dataSourceId);

@@ -3,6 +3,7 @@ using MongoDB.Driver;
 using Pixel.Persistence.Core.Enums;
 using Pixel.Persistence.Core.Models;
 using Pixel.Persistence.Core.Request;
+using Pixel.Persistence.Core.Response;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -13,10 +14,8 @@ namespace Pixel.Persistence.Respository
     {
         private readonly IMongoCollection<TestSession> sessionsCollection;
 
-        public TestSessionRespository(IMongoDbSettings dbSettings)
+        public TestSessionRespository(IMongoDbSettings dbSettings, IMongoDatabase database)
         {
-            var client = new MongoClient(dbSettings.ConnectionString);
-            var database = client.GetDatabase(dbSettings.DatabaseName);
             sessionsCollection = database.GetCollection<TestSession>(dbSettings.SessionsCollectionName);
         }
 
@@ -33,7 +32,7 @@ namespace Pixel.Persistence.Respository
             return await all.ToListAsync();
         }
 
-        public async Task<IEnumerable<TestSession>> GetTestSessionsAsync(TestSessionRequest queryParameter)
+        public async Task<PagedList<TestSession>> GetTestSessionsAsync(TestSessionRequest queryParameter)
         {
             Guard.Argument(queryParameter).NotNull();
 
@@ -52,30 +51,9 @@ namespace Pixel.Persistence.Respository
                 filter = filterBuilder.And(filter, filterBuilder.Eq(t => t.TemplateName, queryParameter.TemplateName));
             }
             var sort = Builders<TestSession>.Sort.Descending(queryParameter.OrderBy ?? nameof(TestSession.SessionStartTime));
-            var all =  sessionsCollection.Find(filter).Sort(sort).Skip(queryParameter.Skip).Limit(queryParameter.Take);
-            var result =  await all.ToListAsync();
-            return result ?? Enumerable.Empty<TestSession>();
-        }
-
-        public async Task<long> GetCountAsync(TestSessionRequest queryParameter)
-        {
-            Guard.Argument(queryParameter).NotNull();
-
-            var filterBuilder = Builders<TestSession>.Filter;
-            var filter = filterBuilder.Gt(t => t.SessionStartTime, queryParameter.ExecutedAfter.ToUniversalTime());
-            if (!string.IsNullOrEmpty(queryParameter.ProjectName))
-            {
-                filter = filterBuilder.And(filter, filterBuilder.Eq(t => t.ProjectName, queryParameter.ProjectName));
-            }
-            if (!string.IsNullOrEmpty(queryParameter.MachineName))
-            {
-                filter = filterBuilder.And(filter, filterBuilder.Eq(t => t.MachineName, queryParameter.MachineName));
-            }
-            if (!string.IsNullOrEmpty(queryParameter.TemplateName))
-            {
-                filter = filterBuilder.And(filter, filterBuilder.Eq(t => t.TemplateName, queryParameter.TemplateName));
-            }
-            return await sessionsCollection.CountDocumentsAsync(filter);
+            return await MongoPagedList.GetPageAsync(
+                sessionsCollection, filter, sort, queryParameter.Skip, queryParameter.Take,
+                queryParameter.CurrentPage, queryParameter.PageSize);
         }
 
         public async Task<IEnumerable<string>> GetUnprocessedSessionsAsync()

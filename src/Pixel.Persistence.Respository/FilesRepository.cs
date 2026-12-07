@@ -13,15 +13,13 @@ namespace Pixel.Persistence.Respository;
 
 public class ProjectFilesRepository : FilesRepository , IProjectFilesRepository
 {
-    public ProjectFilesRepository(ILogger<FilesRepository> logger, IMongoDbSettings dbSettings)
-        :base(logger, dbSettings)
+    public ProjectFilesRepository(ILogger<FilesRepository> logger, IMongoDbSettings dbSettings, IMongoDatabase database)
+        :base(logger, dbSettings, database)
     {             
     }
 
-    protected override IGridFSBucket GetBucket(IMongoDbSettings dbSettings)
+    protected override IGridFSBucket GetBucket(IMongoDbSettings dbSettings, IMongoDatabase database)
     {
-        var client = new MongoClient(dbSettings.ConnectionString);
-        var database = client.GetDatabase(dbSettings.DatabaseName);
         return new GridFSBucket(database, new GridFSBucketOptions
         {
             BucketName = dbSettings.ProjectFilesBucketName
@@ -36,16 +34,14 @@ public class ProjectFilesRepository : FilesRepository , IProjectFilesRepository
 
 public class PrefabFilesRepository : FilesRepository, IPrefabFilesRepository
 {
-    public PrefabFilesRepository(ILogger<FilesRepository> logger, IMongoDbSettings dbSettings)
-        : base(logger, dbSettings)
+    public PrefabFilesRepository(ILogger<FilesRepository> logger, IMongoDbSettings dbSettings, IMongoDatabase database)
+        : base(logger, dbSettings, database)
     {
 
     }
 
-    protected override IGridFSBucket GetBucket(IMongoDbSettings dbSettings)
+    protected override IGridFSBucket GetBucket(IMongoDbSettings dbSettings, IMongoDatabase database)
     {
-        var client = new MongoClient(dbSettings.ConnectionString);
-        var database = client.GetDatabase(dbSettings.DatabaseName);
         return new GridFSBucket(database, new GridFSBucketOptions
         {
             BucketName = dbSettings.PrefabFilesBucketName
@@ -72,17 +68,17 @@ public abstract class FilesRepository : IFilesRepository
     /// </summary>
     /// <param name="logger"></param>
     /// <param name="dbSettings"></param>
-    public FilesRepository(ILogger<FilesRepository> logger, IMongoDbSettings dbSettings)
+    public FilesRepository(ILogger<FilesRepository> logger, IMongoDbSettings dbSettings, IMongoDatabase database)
     {
         Guard.Argument(dbSettings).NotNull();
         this.logger = Guard.Argument(logger, nameof(logger)).NotNull().Value;
         (this.IdField, this.versionField) = GetIdAndVersionFieldNames();
         this.filePathField = "filePath";
         this.tagField = "tag";
-        this.bucket = GetBucket(dbSettings);
+        this.bucket = GetBucket(dbSettings, database);
     }
 
-    protected abstract IGridFSBucket GetBucket(IMongoDbSettings dbSettings);
+    protected abstract IGridFSBucket GetBucket(IMongoDbSettings dbSettings, IMongoDatabase database);
 
     protected abstract (string, string) GetIdAndVersionFieldNames();
 

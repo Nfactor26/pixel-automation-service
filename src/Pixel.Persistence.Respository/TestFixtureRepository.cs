@@ -27,11 +27,9 @@ public class TestFixtureRepository : ITestFixtureRepository
     /// </summary>
     /// <param name="logger"></param>
     /// <param name="dbSettings"></param>
-    public TestFixtureRepository(ILogger<TestFixtureRepository> logger, IMongoDbSettings dbSettings, IReferencesRepository referencesRepository)
+    public TestFixtureRepository(ILogger<TestFixtureRepository> logger, IMongoDbSettings dbSettings, IMongoDatabase database, IReferencesRepository referencesRepository)
     {
         this.logger = Guard.Argument(logger, nameof(logger)).NotNull().Value;
-        var client = new MongoClient(dbSettings.ConnectionString);
-        var database = client.GetDatabase(dbSettings.DatabaseName);
         fixturesCollection = database.GetCollection<TestFixture>(dbSettings.FixturesCollectionName);
         testsCollection = database.GetCollection<TestCase>(dbSettings.TestsCollectionName);
         this.referencesRepository = Guard.Argument(referencesRepository, nameof(referencesRepository)).NotNull().Value;
@@ -40,28 +38,26 @@ public class TestFixtureRepository : ITestFixtureRepository
     /// <inheritdoc/>  
     public async Task<TestFixture> FindByIdAsync(string projectId, string projectVersion, string fixtureId, CancellationToken cancellationToken)
     {
-        var filter = Builders<TestFixture>.Filter.And(Builders<TestFixture>.Filter.Eq(x => x.ProjectId, projectId),
-                            Builders<TestFixture>.Filter.Eq(x => x.ProjectVersion, projectVersion),
-                            Builders<TestFixture>.Filter.Eq(x => x.FixtureId, fixtureId));
-        return (await fixturesCollection.FindAsync(filter, FindOptions, cancellationToken)).FirstOrDefault();
+        var filter = ProjectVersionFilter.For<TestFixture>(projectId, projectVersion, x => x.ProjectId, x => x.ProjectVersion)
+            & Builders<TestFixture>.Filter.Eq(x => x.FixtureId, fixtureId);
+        return await (await fixturesCollection.FindAsync(filter, FindOptions, cancellationToken)).FirstOrDefaultAsync(cancellationToken);
     }
 
     /// <inheritdoc/>  
     public async Task<TestFixture> FindByNameAsync(string projectId, string projectVersion, string name, CancellationToken cancellationToken)
     {
-        var filter = Builders<TestFixture>.Filter.And(Builders<TestFixture>.Filter.Eq(x => x.ProjectId, projectId),
-                            Builders<TestFixture>.Filter.Eq(x => x.ProjectVersion, projectVersion),
-                            Builders<TestFixture>.Filter.Eq(x => x.DisplayName, name));
-        return (await fixturesCollection.FindAsync(filter, FindOptions, cancellationToken)).FirstOrDefault();
+        var filter = ProjectVersionFilter.For<TestFixture>(projectId, projectVersion, x => x.ProjectId, x => x.ProjectVersion)
+            & Builders<TestFixture>.Filter.Eq(x => x.DisplayName, name);
+        return await (await fixturesCollection.FindAsync(filter, FindOptions, cancellationToken)).FirstOrDefaultAsync(cancellationToken);
     }
 
     /// <inheritdoc/>  
     public async Task<IEnumerable<TestFixture>> GetFixturesAsync(string projectId, string projectVersion, DateTime laterThan, CancellationToken cancellationToken)
     {
-        var filter = Builders<TestFixture>.Filter.Eq(x => x.ProjectId, projectId) & Builders<TestFixture>.Filter.Eq(x => x.ProjectVersion, projectVersion) &
-             Builders<TestFixture>.Filter.Gt(x => x.LastUpdated, laterThan);
+        var filter = ProjectVersionFilter.For<TestFixture>(projectId, projectVersion, x => x.ProjectId, x => x.ProjectVersion)
+            & Builders<TestFixture>.Filter.Gt(x => x.LastUpdated, laterThan);
         var fixtures = await fixturesCollection.FindAsync(filter, FindOptions, cancellationToken);
-        return await fixtures.ToListAsync();       
+        return await fixtures.ToListAsync(cancellationToken);
     }
 
     /// <inheritdoc/>  
@@ -99,9 +95,8 @@ public class TestFixtureRepository : ITestFixtureRepository
     /// <inheritdoc/>  
     public async Task UpdateFixtureAsync(string projectId, string projectVersion, TestFixture fixture, CancellationToken cancellationToken)
     {       
-        var filter = Builders<TestFixture>.Filter.And(Builders<TestFixture>.Filter.Eq(x => x.ProjectId, projectId),
-                             Builders<TestFixture>.Filter.Eq(x => x.ProjectVersion, projectVersion),
-                             Builders<TestFixture>.Filter.Eq(x => x.FixtureId, fixture.FixtureId));
+        var filter = ProjectVersionFilter.For<TestFixture>(projectId, projectVersion, x => x.ProjectId, x => x.ProjectVersion)
+            & Builders<TestFixture>.Filter.Eq(x => x.FixtureId, fixture.FixtureId);
         var updateDefinition = Builders<TestFixture>.Update
           .Set(t => t.DisplayName, fixture.DisplayName)
           .Set(t => t.Order, fixture.Order)
@@ -111,9 +106,8 @@ public class TestFixtureRepository : ITestFixtureRepository
           .Set(t => t.DelayFactor, fixture.DelayFactor)
           .Set(t => t.Tags, fixture.Tags)
           .Set(t => t.ControlsUsed, fixture.ControlsUsed)
-          .Set(t => t.PrefabsUsed, fixture.PrefabsUsed)
-          .Set(t => t.LastUpdated, DateTime.UtcNow)
-          .Inc(t => t.Revision, 1);
+          .Set(t => t.PrefabsUsed, fixture.PrefabsUsed);
+        updateDefinition = ProjectDocumentUpdate.SetLastUpdatedAndIncrementRevision(updateDefinition);
         var result =  await fixturesCollection.FindOneAndUpdateAsync(filter, updateDefinition, FindOneAndUpdateOptions, cancellationToken);
         logger.LogInformation("Fixture with Id : {0} was updated to {1}", fixture.FixtureId, result);
     }
@@ -125,26 +119,22 @@ public class TestFixtureRepository : ITestFixtureRepository
         Guard.Argument(projectVersion, nameof(projectVersion)).NotNull();
         Guard.Argument(fixtureId, nameof(fixtureId)).NotNull();
 
-        var fixtureFilter = Builders<TestFixture>.Filter.And(Builders<TestFixture>.Filter.Eq(x => x.ProjectId, projectId),
-                             Builders<TestFixture>.Filter.Eq(x => x.ProjectVersion, projectVersion),
-                             Builders<TestFixture>.Filter.Eq(x => x.FixtureId, fixtureId));
+        var fixtureFilter = ProjectVersionFilter.For<TestFixture>(projectId, projectVersion, x => x.ProjectId, x => x.ProjectVersion)
+            & Builders<TestFixture>.Filter.Eq(x => x.FixtureId, fixtureId);
 
         var fixtureUpdateDefinition = Builders<TestFixture>.Update
-            .Set(t => t.IsDeleted, true)         
-            .Set(t => t.LastUpdated, DateTime.UtcNow)
-            .Inc(t => t.Revision, 1);
+            .Set(t => t.IsDeleted, true);
+        fixtureUpdateDefinition = ProjectDocumentUpdate.SetLastUpdatedAndIncrementRevision(fixtureUpdateDefinition);
 
         await fixturesCollection.FindOneAndUpdateAsync(fixtureFilter, fixtureUpdateDefinition, FindOneAndUpdateOptions, cancellationToken);
         await referencesRepository.DeleteFixtureAsync(projectId, projectVersion, fixtureId);
 
-        var testFilter = Builders<TestCase>.Filter.And(Builders<TestCase>.Filter.Eq(x => x.ProjectId, projectId),
-                             Builders<TestCase>.Filter.Eq(x => x.ProjectVersion, projectVersion),
-                             Builders<TestCase>.Filter.Eq(x => x.FixtureId, fixtureId));
+        var testFilter = ProjectVersionFilter.For<TestCase>(projectId, projectVersion, x => x.ProjectId, x => x.ProjectVersion)
+            & Builders<TestCase>.Filter.Eq(x => x.FixtureId, fixtureId);
 
         var testUpdateDefinition = Builders<TestCase>.Update
-            .Set(t => t.IsDeleted, true)
-            .Set(t => t.LastUpdated, DateTime.UtcNow)
-            .Inc(t => t.Revision, 1);
+            .Set(t => t.IsDeleted, true);
+        testUpdateDefinition = ProjectDocumentUpdate.SetLastUpdatedAndIncrementRevision(testUpdateDefinition);
 
        await testsCollection.UpdateManyAsync(testFilter, testUpdateDefinition, new UpdateOptions(), cancellationToken);
        logger.LogInformation("Fixture with Id : '{0}' was deleted from version : '{0}' of project : '{1}'", fixtureId, projectVersion, projectId);

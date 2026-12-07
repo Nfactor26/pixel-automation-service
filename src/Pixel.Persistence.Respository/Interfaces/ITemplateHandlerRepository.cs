@@ -1,5 +1,6 @@
 ﻿using Pixel.Persistence.Core.Models;
 using Pixel.Persistence.Core.Request;
+using Pixel.Persistence.Core.Response;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -39,7 +40,7 @@ public interface ITemplateHandlerRepository
     /// </summary>
     /// <param name="queryParameter"></param>
     /// <returns></returns>
-    Task<IEnumerable<TemplateHandler>> GetHandlersAsync(GetHandlersRequest queryParameter);
+    Task<PagedList<TemplateHandler>> GetHandlersAsync(GetHandlersRequest queryParameter);
 
     /// <summary>
     /// Add a new template handler

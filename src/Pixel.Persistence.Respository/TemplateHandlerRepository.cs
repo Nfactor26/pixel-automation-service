@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using MongoDB.Driver;
 using Pixel.Persistence.Core.Models;
 using Pixel.Persistence.Core.Request;
+using Pixel.Persistence.Core.Response;
 using Pixel.Persistence.Respository.Interfaces;
 using System;
 using System.Collections.Generic;
@@ -29,11 +30,9 @@ public class TemplateHandlerRepository : ITemplateHandlerRepository
     /// </summary>
     /// <param name="logger"></param>
     /// <param name="dbSettings"></param>
-    public TemplateHandlerRepository(ILogger<TemplateHandlerRepository> logger, IMongoDbSettings dbSettings)
+    public TemplateHandlerRepository(ILogger<TemplateHandlerRepository> logger, IMongoDbSettings dbSettings, IMongoDatabase database)
     {
         this.logger = Guard.Argument(logger, nameof(logger)).NotNull().Value;
-        var client = new MongoClient(dbSettings.ConnectionString);
-        var database = client.GetDatabase(dbSettings.DatabaseName);
         handlersCollection = database.GetCollection<TemplateHandler>(dbSettings.TemplateHandlersName);
     }
 
@@ -62,7 +61,7 @@ public class TemplateHandlerRepository : ITemplateHandlerRepository
     }
 
     /// <inheritdoc/>
-    public async Task<IEnumerable<TemplateHandler>> GetHandlersAsync(GetHandlersRequest queryParameter)
+    public async Task<PagedList<TemplateHandler>> GetHandlersAsync(GetHandlersRequest queryParameter)
     {
         Guard.Argument(queryParameter).NotNull();
 
@@ -73,9 +72,9 @@ public class TemplateHandlerRepository : ITemplateHandlerRepository
             filter = filterBuilder.And(filter, filterBuilder.Regex(t => t.Name, new MongoDB.Bson.BsonRegularExpression(queryParameter.HandlerFilter)));            
         }
         var sort = Builders<TemplateHandler>.Sort.Descending(nameof(TemplateHandler.Name));
-        var all = handlersCollection.Find(filter).Sort(sort).Skip(queryParameter.Skip).Limit(queryParameter.Take);
-        var result = await all.ToListAsync();
-        return result ?? Enumerable.Empty<TemplateHandler>();
+        return await MongoPagedList.GetPageAsync(
+            handlersCollection, filter, sort, queryParameter.Skip, queryParameter.Take,
+            queryParameter.CurrentPage, queryParameter.PageSize);
     }
 
     /// <inheritdoc/>  

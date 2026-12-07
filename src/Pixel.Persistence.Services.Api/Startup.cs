@@ -5,6 +5,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using MongoDB.Driver;
 using OpenTelemetry;
 using OpenTelemetry.Exporter;
 using OpenTelemetry.Resources;
@@ -77,7 +78,9 @@ namespace Pixel.Persistence.Services.Api
             });           
             services.Configure<MongoDbSettings>(Configuration.GetSection(nameof(MongoDbSettings)));
             services.Configure<RetentionPolicy>(Configuration.GetSection(nameof(RetentionPolicy)));
-            services.AddSingleton<IMongoDbSettings>(sp => sp.GetRequiredService<IOptions<MongoDbSettings>>().Value);         
+            services.AddSingleton<IMongoDbSettings>(sp => sp.GetRequiredService<IOptions<MongoDbSettings>>().Value);
+            services.AddSingleton<IMongoClient>(sp => new MongoClient(sp.GetRequiredService<IMongoDbSettings>().ConnectionString));
+            services.AddSingleton(sp => sp.GetRequiredService<IMongoClient>().GetDatabase(sp.GetRequiredService<IMongoDbSettings>().DatabaseName));
             services.AddSingleton<IJobManager, JobManager>();
             services.AddSingleton<IAgentManager, AgentManager>();            
             services.AddTransient<ITestSessionRepository, TestSessionRespository>();

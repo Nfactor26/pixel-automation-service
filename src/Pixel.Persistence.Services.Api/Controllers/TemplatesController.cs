@@ -50,8 +50,7 @@ namespace Pixel.Persistence.Services.Api.Controllers
         [HttpGet("paged")]
         public async Task<PagedList<SessionTemplate>> Get([FromQuery] GetTemplatesRequest queryParameter)
         {
-            var sessions = await templateRepository.GetTemplatesAsync(queryParameter);      
-            return new PagedList<SessionTemplate>(sessions, sessions.Count(), queryParameter.CurrentPage, queryParameter.PageSize);
+            return await templateRepository.GetTemplatesAsync(queryParameter);
         }
 
         [HttpGet]

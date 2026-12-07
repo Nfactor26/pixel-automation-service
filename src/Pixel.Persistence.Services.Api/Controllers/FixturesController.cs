@@ -31,14 +31,14 @@ namespace Pixel.Persistence.Services.Api.Controllers
         }
 
         [HttpGet("{projectId}/{projectVersion}/id/{fixtureId}")]
-        public async Task<ActionResult<TestFixture>> FindByIdAsync(string projectId, string projectVersion, string fixtureId)
+        public async Task<ActionResult<TestFixture>> FindByIdAsync(string projectId, string projectVersion, string fixtureId, CancellationToken cancellationToken)
         {
             try
             {
                 Guard.Argument(projectId, nameof(projectId)).NotNull().NotEmpty();
                 Guard.Argument(projectVersion, nameof(projectVersion)).NotNull().NotEmpty();
                 Guard.Argument(fixtureId, nameof(fixtureId)).NotNull().NotEmpty();
-                var result = await fixturesRepository.FindByIdAsync(projectId, projectVersion, fixtureId, CancellationToken.None) ??
+                var result = await fixturesRepository.FindByIdAsync(projectId, projectVersion, fixtureId, cancellationToken) ??
                     throw new ArgumentException($"Fixture with Id : {fixtureId} doesn't exist");
                 return Ok(result);
             }
@@ -50,14 +50,14 @@ namespace Pixel.Persistence.Services.Api.Controllers
         }
 
         [HttpGet("{projectId}/{projectVersion}/name/{name}")]
-        public async Task<ActionResult<TestFixture>> FindByNameAsync(string projectId, string projectVersion, string name)
+        public async Task<ActionResult<TestFixture>> FindByNameAsync(string projectId, string projectVersion, string name, CancellationToken cancellationToken)
         {
             try
             {
                 Guard.Argument(projectId, nameof(projectId)).NotNull().NotEmpty();
                 Guard.Argument(projectVersion, nameof(projectVersion)).NotNull().NotEmpty();
                 Guard.Argument(name, nameof(name)).NotNull().NotEmpty();
-                var result = await fixturesRepository.FindByNameAsync(projectId, projectVersion, name, CancellationToken.None) ??
+                var result = await fixturesRepository.FindByNameAsync(projectId, projectVersion, name, cancellationToken) ??
                     throw new ArgumentException($"Fixture with name : {name} doesn't exist");
                 return Ok(result);
             }
@@ -70,13 +70,13 @@ namespace Pixel.Persistence.Services.Api.Controllers
         
 
         [HttpGet("{projectId}/{projectVersion}")]
-        public async Task<ActionResult<List<TestFixture>>> GetAllForProjectAsync(string projectId, string projectVersion, [FromHeader] DateTime laterThan)
+        public async Task<ActionResult<List<TestFixture>>> GetAllForProjectAsync(string projectId, string projectVersion, [FromHeader] DateTime laterThan, CancellationToken cancellationToken)
         {
             try
             {
                 Guard.Argument(projectId, nameof(projectId)).NotNull().NotEmpty();
                 Guard.Argument(projectVersion, nameof(projectVersion)).NotNull().NotEmpty();
-                var result = await fixturesRepository.GetFixturesAsync(projectId, projectVersion, laterThan, CancellationToken.None) ?? Enumerable.Empty<TestFixture>();
+                var result = await fixturesRepository.GetFixturesAsync(projectId, projectVersion, laterThan, cancellationToken) ?? Enumerable.Empty<TestFixture>();
                 return Ok(result);
             }
             catch (Exception ex)
@@ -106,14 +106,14 @@ namespace Pixel.Persistence.Services.Api.Controllers
         }
 
         [HttpPut("{projectId}/{projectVersion}")]
-        public async Task<ActionResult<TestFixture>> UpdateFixtureAsync(string projectId, string projectVersion, [FromBody] TestFixture testFixture)
+        public async Task<ActionResult<TestFixture>> UpdateFixtureAsync(string projectId, string projectVersion, [FromBody] TestFixture testFixture, CancellationToken cancellationToken)
         {
             try
             {
                 Guard.Argument(projectId, nameof(projectId)).NotNull().NotEmpty();
                 Guard.Argument(projectVersion, nameof(projectVersion)).NotNull().NotEmpty();
                 Guard.Argument(testFixture, nameof(testFixture)).NotNull();
-                await fixturesRepository.UpdateFixtureAsync(projectId, projectVersion, testFixture, CancellationToken.None);
+                await fixturesRepository.UpdateFixtureAsync(projectId, projectVersion, testFixture, cancellationToken);
                 return Ok();
             }
             catch (Exception ex)
