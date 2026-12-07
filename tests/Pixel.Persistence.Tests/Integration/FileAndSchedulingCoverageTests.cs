@@ -1,11 +1,14 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using MongoDB.Bson;
 using MongoDB.Driver.GridFS;
+using NSubstitute;
 using NUnit.Framework;
 using Pixel.Persistence.Core.Models;
 using Pixel.Persistence.Core.Request;
 using Pixel.Persistence.Respository;
 using Pixel.Persistence.Respository.Interfaces;
+using Pixel.Persistence.Services.Api.Jobs;
+using Pixel.Persistence.Services.Api.Services;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -78,12 +81,14 @@ public partial class MongoRepositoryIntegrationTests
     public async Task TemplateUpdateAndTriggerStateChangesPreserveUnrelatedSettings(bool entireTemplate)
     {
         var repository = new TemplateRepository(NullLogger<TemplateRepository>.Instance, settings, database);
+        using var scheduling = new QuartzJobBuilderService(NullLogger<QuartzJobBuilderService>.Instance, repository, Substitute.For<IJobManager>());
+        var administration = new TriggerAdministrationService(repository, scheduling);
         var template = new SessionTemplate { Name = $"workflow-{Guid.NewGuid():N}", ProjectName = "existing-project" };
         await repository.CreateTemplateAsync(template);
         var first = new CronSessionTrigger { Name = "first", Handler = "handler", Group = "agents", CronExpression = "0 0 0 * * ?" };
         var second = new CronSessionTrigger { Name = "second", Handler = "handler", Group = "agents", CronExpression = "0 0 1 * * ?" };
-        await repository.AddTriggerAsync(template, first);
-        await repository.AddTriggerAsync(template, second);
+        Assert.That((await administration.AddTriggerAsync(new AddTriggerRequest(template.Id, first))).Outcome, Is.EqualTo(TriggerAdministrationOutcome.Applied));
+        Assert.That((await administration.AddTriggerAsync(new AddTriggerRequest(template.Id, second))).Outcome, Is.EqualTo(TriggerAdministrationOutcome.Applied));
 
         var update = new SessionTemplate { Id = template.Id, Name = $"{template.Name}-updated", TargetVersion = "2.0",
             Selector = "changed", InitFunction = "Init()", ProjectName = "different-project" };
@@ -102,23 +107,23 @@ public partial class MongoRepositoryIntegrationTests
         Assert.That((await repository.GetTemplatesAsync(new GetTemplatesRequest { CurrentPage = 1, PageSize = 50 }))
             .Items.Select(item => item.Id), Does.Contain(template.Id));
 
-        if (entireTemplate)
-            await repository.PauseTemplateAsync(saved.Name);
-        else
-            await repository.PauseTriggerAsync(saved.Name, first.Name);
+        var pause = entireTemplate
+            ? await administration.PauseTemplateAsync(saved.Name)
+            : await administration.PauseTriggerAsync(saved.Name, first.Name);
+        Assert.That(pause.Outcome, Is.EqualTo(TriggerAdministrationOutcome.Applied));
 
         var paused = await repository.GetTemplateByNameAsync(saved.Name);
         Assert.That(paused.Triggers.Single(trigger => trigger.Name == first.Name).IsEnabled, Is.False);
         Assert.That(paused.Triggers.Single(trigger => trigger.Name == second.Name).IsEnabled, Is.EqualTo(!entireTemplate));
 
-        if (entireTemplate)
-            await repository.ResumeTemplateAsync(saved.Name);
-        else
-            await repository.ResumeTriggerAsync(saved.Name, first.Name);
+        var resume = entireTemplate
+            ? await administration.ResumeTemplateAsync(saved.Name)
+            : await administration.ResumeTriggerAsync(saved.Name, first.Name);
+        Assert.That(resume.Outcome, Is.EqualTo(TriggerAdministrationOutcome.Applied));
 
         var resumed = await repository.GetTemplateByNameAsync(saved.Name);
         Assert.That(resumed.Triggers.All(trigger => trigger.IsEnabled), Is.True);
-        await repository.DeleteTriggerAsync(resumed, first);
+        Assert.That((await administration.DeleteTriggerAsync(resumed.Id, first.Name)).Outcome, Is.EqualTo(TriggerAdministrationOutcome.Applied));
         var remaining = await repository.GetTemplateByIdAsync(template.Id);
         Assert.That(remaining.Triggers.Select(trigger => trigger.Name), Is.EqualTo(new[] { second.Name }));
         Assert.That(await repository.TryDeleteTemplateAsync(template.Id), Is.True);

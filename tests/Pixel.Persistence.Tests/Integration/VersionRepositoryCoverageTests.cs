@@ -4,6 +4,8 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging.Abstractions;
+using MongoDB.Bson;
+using MongoDB.Driver;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 using NUnit.Framework;
@@ -25,8 +27,9 @@ public partial class MongoRepositoryIntegrationTests
         var data = new TestDataRepository(NullLogger<TestFixtureRepository>.Instance, settings, database, references);
         var projectFiles = new ProjectFilesRepository(NullLogger<FilesRepository>.Instance, settings, database);
         var prefabFiles = new PrefabFilesRepository(NullLogger<FilesRepository>.Instance, settings, database);
-        var projects = new ProjectsRepository(NullLogger<ProjectsRepository>.Instance, settings, database, fixtures, tests, references, data, projectFiles);
-        var prefabs = new PrefabsRepository(NullLogger<PrefabsRepository>.Instance, settings, database, prefabFiles, references);
+        var projects = new ProjectsRepository(NullLogger<ProjectsRepository>.Instance, settings, database);
+        var prefabs = new PrefabsRepository(NullLogger<PrefabsRepository>.Instance, settings, database, references);
+        var cloneService = CreateCloneService(projectFiles, prefabFiles, fixtures, tests, data);
         var source = new VersionInfo { Version = new Version(1, 0) };
         var destination = new VersionInfo { Version = new Version(2, 0) };
         var id = Guid.NewGuid().ToString("N");
@@ -40,16 +43,16 @@ public partial class MongoRepositoryIntegrationTests
             await prefabs.AddPrefabAsync(owner, default);
             Assert.That((await prefabs.FindAllAsync(default)).Select(item => item.ProjectId), Does.Contain(id));
             Assert.ThrowsAsync<InvalidOperationException>(() => prefabs.AddPrefabAsync(owner, default));
-            clone = version => prefabs.AddPrefabVersionAsync(id, version, source, default);
+            clone = version => cloneService.ClonePrefabVersionAsync(id, version, source, default);
         }
         else
         {
             await projects.AddProjectAsync(new AutomationProject { ProjectId = id, Name = name, AvailableVersions = [source] }, default);
             Assert.That((await projects.FindAllAsync(default)).Select(item => item.ProjectId), Does.Contain(id));
-            await fixtures.AddFixturesAsync(id, "1.0", [new TestFixture { FixtureId = "fixture" }], default);
-            await tests.AddTestCasesAsync(id, "1.0", [new TestCase { FixtureId = "fixture", TestCaseId = "test" }], default);
-            await data.AddDataSourcesAsync(id, "1.0", [new TestDataSource { DataSourceId = "data" }], default);
-            clone = version => projects.AddProjectVersionAsync(id, version, source, default);
+            await fixtures.AddFixturesAsync(id, "1.0", [new TestFixture { Id = ObjectId.GenerateNewId().ToString(), FixtureId = "fixture" }], default);
+            await tests.AddTestCasesAsync(id, "1.0", [new TestCase { Id = ObjectId.GenerateNewId().ToString(), FixtureId = "fixture", TestCaseId = "test" }], default);
+            await data.AddDataSourcesAsync(id, "1.0", [new TestDataSource { Id = ObjectId.GenerateNewId().ToString(), DataSourceId = "data" }], default);
+            clone = version => cloneService.CloneProjectVersionAsync(id, version, source, default);
         }
         var sourceReferences = new ProjectReferences();
         await references.AddProjectReferences(id, "1.0", sourceReferences);
@@ -98,11 +101,8 @@ public partial class MongoRepositoryIntegrationTests
     public async Task VersionUpdatePreservesOrSetsPublicationTimestamp(bool prefab, bool active, bool alreadyPublished)
     {
         var references = Substitute.For<IReferencesRepository>();
-        var projects = new ProjectsRepository(NullLogger<ProjectsRepository>.Instance, settings, database,
-            Substitute.For<ITestFixtureRepository>(), Substitute.For<ITestCaseRepository>(), references,
-            Substitute.For<ITestDataRepository>(), Substitute.For<IProjectFilesRepository>());
-        var prefabs = new PrefabsRepository(NullLogger<PrefabsRepository>.Instance, settings, database,
-            Substitute.For<IPrefabFilesRepository>(), references);
+        var projects = new ProjectsRepository(NullLogger<ProjectsRepository>.Instance, settings, database);
+        var prefabs = new PrefabsRepository(NullLogger<PrefabsRepository>.Instance, settings, database, references);
         var id = Guid.NewGuid().ToString("N");
         var version = new Version(1, 0);
         var previousPublication = new DateTime(2024, 4, 1, 0, 0, 0, DateTimeKind.Utc);
@@ -145,54 +145,59 @@ public partial class MongoRepositoryIntegrationTests
     [TestCase(true, "files", Description = "Keeps the new prefab version unpublished when copying files fails.")]
     public async Task CopyFailureLeavesTheNewVersionAbsentFromTheParent(bool prefab, string failingStep)
     {
-        var references = Substitute.For<IReferencesRepository>();
-        var fixtures = Substitute.For<ITestFixtureRepository>();
-        var tests = Substitute.For<ITestCaseRepository>();
-        var data = Substitute.For<ITestDataRepository>();
-        var projectFiles = Substitute.For<IProjectFilesRepository>();
-        var prefabFiles = Substitute.For<IPrefabFilesRepository>();
-        var projects = new ProjectsRepository(NullLogger<ProjectsRepository>.Instance, settings, database, fixtures, tests, references, data, projectFiles);
-        var prefabs = new PrefabsRepository(NullLogger<PrefabsRepository>.Instance, settings, database, prefabFiles, references);
+        var references = new ReferencesRepository(NullLogger<ReferencesRepository>.Instance, settings, database);
+        var fixtures = new TestFixtureRepository(NullLogger<TestFixtureRepository>.Instance, settings, database, references);
+        var tests = new TestCaseRepository(NullLogger<TestFixtureRepository>.Instance, settings, database);
+        var data = new TestDataRepository(NullLogger<TestFixtureRepository>.Instance, settings, database, references);
+        var realProjectFiles = new ProjectFilesRepository(NullLogger<FilesRepository>.Instance, settings, database);
+        var realPrefabFiles = new PrefabFilesRepository(NullLogger<FilesRepository>.Instance, settings, database);
+        var injectedFailure = new InvalidOperationException($"Copy failed at {failingStep}");
+        IProjectFilesRepository projectFiles = failingStep == "files" && !prefab
+            ? FaultOnFileStage<IProjectFilesRepository>(realProjectFiles, injectedFailure)
+            : realProjectFiles;
+        IPrefabFilesRepository prefabFiles = failingStep == "files" && prefab
+            ? FaultOnFileStage<IPrefabFilesRepository>(realPrefabFiles, injectedFailure)
+            : realPrefabFiles;
+        var projects = new ProjectsRepository(NullLogger<ProjectsRepository>.Instance, settings, database);
+        var prefabs = new PrefabsRepository(NullLogger<PrefabsRepository>.Instance, settings, database, references);
         var id = Guid.NewGuid().ToString("N");
         var source = new VersionInfo { Version = new Version(1, 0) };
         var destination = new VersionInfo { Version = new Version(2, 0) };
-        var failure = new InvalidOperationException($"Copy failed at {failingStep}");
-        references.GetProjectReferences(id, "1.0").Returns(new ProjectReferences());
-        fixtures.GetFixturesAsync(id, "1.0", Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns(Array.Empty<TestFixture>());
-        tests.GetTestCasesAsync(id, "1.0", Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns(Array.Empty<TestCase>());
-        data.GetDataSourcesAsync(id, "1.0", Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns(Array.Empty<TestDataSource>());
-        IFilesRepository files = prefab ? prefabFiles : projectFiles;
-        files.GetFilesAsync(id, "1.0", Arg.Any<string[]>()).Returns(OneVersionFile());
+        var cloneService = CreateCloneService(projectFiles, prefabFiles,
+            failingStep == "fixtures" ? FaultFixtureCopy(fixtures, injectedFailure) : fixtures,
+            failingStep == "cases" ? FaultTestCopy(tests, injectedFailure) : tests,
+            failingStep == "data" ? FaultDataCopy(data, injectedFailure) : data,
+            failingStep == "references" ? DatabaseWithFailingReferenceInsert(injectedFailure) : database);
 
-        switch (failingStep)
+        await references.AddProjectReferences(id, "1.0", new ProjectReferences());
+
+        if (!prefab && failingStep == "fixtures")
+            await database.GetCollection<TestFixture>(settings.FixturesCollectionName).InsertOneAsync(new TestFixture { ProjectId = id, ProjectVersion = "1.0", FixtureId = "fixture" });
+        if (!prefab && failingStep == "cases")
         {
-            case "references":
-                references.AddProjectReferences(id, "2.0", Arg.Any<ProjectReferences>()).ThrowsAsync(failure);
-                break;
-            case "fixtures":
-                fixtures.AddFixturesAsync(id, "2.0", Arg.Any<IEnumerable<TestFixture>>(), default).ThrowsAsync(failure);
-                break;
-            case "cases":
-                tests.AddTestCasesAsync(id, "2.0", Arg.Any<IEnumerable<TestCase>>(), default).ThrowsAsync(failure);
-                break;
-            case "data":
-                data.AddDataSourcesAsync(id, "2.0", Arg.Any<IEnumerable<TestDataSource>>(), default).ThrowsAsync(failure);
-                break;
-            case "files":
-                files.AddOrUpdateFileAsync(id, "2.0", Arg.Any<ProjectDataFile>()).ThrowsAsync(failure);
-                break;
+            await database.GetCollection<TestFixture>(settings.FixturesCollectionName).InsertOneAsync(new TestFixture { ProjectId = id, ProjectVersion = "1.0", FixtureId = "fixture" });
+            await database.GetCollection<TestCase>(settings.TestsCollectionName).InsertOneAsync(new TestCase { ProjectId = id, ProjectVersion = "1.0", FixtureId = "fixture", TestCaseId = "test" });
+        }
+        if (!prefab && failingStep == "data")
+            await database.GetCollection<TestDataSource>(settings.TestDataCollectionName).InsertOneAsync(new TestDataSource { ProjectId = id, ProjectVersion = "1.0", DataSourceId = "data", Name = "source" });
+        if (failingStep == "files")
+        {
+            var sourceFileStore = prefab ? (IFilesRepository)realPrefabFiles : realProjectFiles;
+            await sourceFileStore.AddOrUpdateFileAsync(id, "1.0", new ProjectDataFile { FileName = "flow.proc", FilePath = "flow/flow.proc", Tag = "flow", Bytes = [1, 2] });
         }
 
         if (prefab)
         {
             await prefabs.AddPrefabAsync(new PrefabProject { ProjectId = id, AvailableVersions = [source] }, default);
-            Assert.That(Assert.ThrowsAsync<InvalidOperationException>(() => prefabs.AddPrefabVersionAsync(id, destination, source, default)), Is.SameAs(failure));
+            var error = Assert.ThrowsAsync<InvalidOperationException>(() => cloneService.ClonePrefabVersionAsync(id, destination, source, default));
+            Assert.That(error, Is.SameAs(injectedFailure));
             Assert.That((await prefabs.FindByIdAsync(id, default)).AvailableVersions.Select(item => item.Version), Is.EqualTo(new[] { source.Version }));
         }
         else
         {
             await projects.AddProjectAsync(new AutomationProject { ProjectId = id, AvailableVersions = [source] }, default);
-            Assert.That(Assert.ThrowsAsync<InvalidOperationException>(() => projects.AddProjectVersionAsync(id, destination, source, default)), Is.SameAs(failure));
+            var error = Assert.ThrowsAsync<InvalidOperationException>(() => cloneService.CloneProjectVersionAsync(id, destination, source, default));
+            Assert.That(error, Is.SameAs(injectedFailure));
             Assert.That((await projects.FindByIdAsync(id, default)).AvailableVersions.Select(item => item.Version), Is.EqualTo(new[] { source.Version }));
         }
     }
@@ -202,7 +207,7 @@ public partial class MongoRepositoryIntegrationTests
     public async Task PrefabDeleteRespectsReferencesAndScopesApplicationDeletes(bool referenced)
     {
         var references = Substitute.For<IReferencesRepository>();
-        var repository = new PrefabsRepository(NullLogger<PrefabsRepository>.Instance, settings, database, Substitute.For<IPrefabFilesRepository>(), references);
+        var repository = new PrefabsRepository(NullLogger<PrefabsRepository>.Instance, settings, database, references);
         var id = Guid.NewGuid().ToString("N");
         var application = $"app-{id}";
         await repository.AddPrefabAsync(new PrefabProject { ProjectId = id, ApplicationId = application }, default);
@@ -223,9 +228,89 @@ public partial class MongoRepositoryIntegrationTests
         Assert.That(await repository.IsPrefabDeleted($"unrelated-{id}"), Is.False);
     }
 
-    private static async IAsyncEnumerable<ProjectDataFile> OneVersionFile()
+    private VersionCloneService CreateCloneService(
+        IProjectFilesRepository projectFiles,
+        IPrefabFilesRepository prefabFiles,
+        ITestFixtureRepository fixtures,
+        ITestCaseRepository tests,
+        ITestDataRepository data,
+        IMongoDatabase cloneDatabase = null) =>
+        new(cloneDatabase ?? database, settings, NullLogger<VersionCloneService>.Instance, projectFiles, prefabFiles, fixtures, tests, data);
+
+    private IMongoDatabase DatabaseWithFailingReferenceInsert(Exception failure)
     {
-        await Task.CompletedTask;
-        yield return new ProjectDataFile { FileName = "flow.proc" };
+        var realReferences = database.GetCollection<ProjectReferences>(settings.ProjectReferencesCollectionName);
+        var referencesProxy = Substitute.For<IMongoCollection<ProjectReferences>>();
+        referencesProxy.FindAsync<ProjectReferences>(
+                Arg.Any<FilterDefinition<ProjectReferences>>(),
+                Arg.Any<FindOptions<ProjectReferences, ProjectReferences>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(call => realReferences.FindAsync<ProjectReferences>(
+                call.ArgAt<FilterDefinition<ProjectReferences>>(0),
+                call.ArgAt<FindOptions<ProjectReferences, ProjectReferences>>(1),
+                call.ArgAt<CancellationToken>(2)));
+        referencesProxy.InsertOneAsync(
+                Arg.Is<ProjectReferences>(reference => reference.ProjectVersion == "2.0"),
+                Arg.Any<InsertOneOptions>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(failure);
+
+        var proxy = Substitute.For<IMongoDatabase>();
+        proxy.GetCollection<ProjectReferences>(Arg.Any<string>(), Arg.Any<MongoCollectionSettings>()).Returns(referencesProxy);
+        proxy.GetCollection<AutomationProject>(Arg.Any<string>(), Arg.Any<MongoCollectionSettings>())
+            .Returns(call => database.GetCollection<AutomationProject>(call.ArgAt<string>(0), call.ArgAt<MongoCollectionSettings>(1)));
+        proxy.GetCollection<PrefabProject>(Arg.Any<string>(), Arg.Any<MongoCollectionSettings>())
+            .Returns(call => database.GetCollection<PrefabProject>(call.ArgAt<string>(0), call.ArgAt<MongoCollectionSettings>(1)));
+        proxy.GetCollection<TestFixture>(Arg.Any<string>(), Arg.Any<MongoCollectionSettings>())
+            .Returns(call => database.GetCollection<TestFixture>(call.ArgAt<string>(0), call.ArgAt<MongoCollectionSettings>(1)));
+        proxy.GetCollection<TestCase>(Arg.Any<string>(), Arg.Any<MongoCollectionSettings>())
+            .Returns(call => database.GetCollection<TestCase>(call.ArgAt<string>(0), call.ArgAt<MongoCollectionSettings>(1)));
+        proxy.GetCollection<TestDataSource>(Arg.Any<string>(), Arg.Any<MongoCollectionSettings>())
+            .Returns(call => database.GetCollection<TestDataSource>(call.ArgAt<string>(0), call.ArgAt<MongoCollectionSettings>(1)));
+        proxy.GetCollection<MongoDB.Bson.BsonDocument>(Arg.Any<string>(), Arg.Any<MongoCollectionSettings>())
+            .Returns(call => database.GetCollection<MongoDB.Bson.BsonDocument>(call.ArgAt<string>(0), call.ArgAt<MongoCollectionSettings>(1)));
+        return proxy;
+    }
+
+    private static ITestFixtureRepository FaultFixtureCopy(ITestFixtureRepository real, Exception failure)
+    {
+        var proxy = Substitute.For<ITestFixtureRepository>();
+        proxy.GetFixturesAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+            .Returns(call => real.GetFixturesAsync(call.ArgAt<string>(0), call.ArgAt<string>(1), call.ArgAt<DateTime>(2), call.ArgAt<CancellationToken>(3)));
+        proxy.AddFixturesAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IEnumerable<TestFixture>>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(failure);
+        return proxy;
+    }
+
+    private static ITestCaseRepository FaultTestCopy(ITestCaseRepository real, Exception failure)
+    {
+        var proxy = Substitute.For<ITestCaseRepository>();
+        proxy.GetTestCasesAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+            .Returns(call => real.GetTestCasesAsync(call.ArgAt<string>(0), call.ArgAt<string>(1), call.ArgAt<DateTime>(2), call.ArgAt<CancellationToken>(3)));
+        proxy.AddTestCasesAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IEnumerable<TestCase>>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(failure);
+        return proxy;
+    }
+
+    private static ITestDataRepository FaultDataCopy(ITestDataRepository real, Exception failure)
+    {
+        var proxy = Substitute.For<ITestDataRepository>();
+        proxy.GetDataSourcesAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+            .Returns(call => real.GetDataSourcesAsync(call.ArgAt<string>(0), call.ArgAt<string>(1), call.ArgAt<DateTime>(2), call.ArgAt<CancellationToken>(3)));
+        proxy.AddDataSourcesAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IEnumerable<TestDataSource>>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(failure);
+        return proxy;
+    }
+
+    private static TRepository FaultOnFileStage<TRepository>(TRepository real, Exception failure)
+        where TRepository : class, IFilesRepository
+    {
+        var proxy = Substitute.For<TRepository>();
+        proxy.GetFileMetadataAsync(Arg.Any<string>(), Arg.Any<string>())
+            .Returns(call => real.GetFileMetadataAsync(call.ArgAt<string>(0), call.ArgAt<string>(1)));
+        proxy.GetCloneFilesAsync(Arg.Any<string>(), Arg.Any<string>())
+            .Returns(call => real.GetCloneFilesAsync(call.ArgAt<string>(0), call.ArgAt<string>(1)));
+        proxy.StageCloneFileAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<ProjectDataFile>(), Arg.Any<string>(), Arg.Any<string>())
+            .ThrowsAsync(failure);
+        return proxy;
     }
 }

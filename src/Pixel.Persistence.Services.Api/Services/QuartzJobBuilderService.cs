@@ -1,52 +1,50 @@
-﻿using Dawn;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Pixel.Persistence.Core.Models;
 using Pixel.Persistence.Respository;
 using Pixel.Persistence.Services.Api.Jobs;
 using System;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace Pixel.Persistence.Services.Api.Services
+namespace Pixel.Persistence.Services.Api.Services;
+
+/// <summary>Reconciles Quartz schedules with persisted templates at startup and on a recurring interval.</summary>
+public class QuartzJobBuilderService(
+    ILogger<QuartzJobBuilderService> logger,
+    ITemplateRepository templateRepository,
+    IJobManager jobManager) : BackgroundService
 {
-    public class QuartzJobBuilderService : IHostedService
+    private readonly SemaphoreSlim reconcileLock = new(1);
+
+    /// <summary>Serializes reconciliation passes and reads the latest saved state before applying changes to Quartz.</summary>
+    /// <remarks>Call after saving a trigger change for an immediate pass. Failures are logged so later passes can retry.</remarks>
+    /// <param name="cancellationToken">Cancels waiting for the current pass, loading templates, and applying scheduler changes.</param>
+    public async Task ReconcileAsync(CancellationToken cancellationToken = default)
     {
-        private readonly ILogger logger;
-        private readonly ITemplateRepository templateRepository;       
-        private readonly IJobManager jobManager;
-
-        public QuartzJobBuilderService(ILogger<QuartzJobBuilderService> logger, ITemplateRepository templateRepository,
-            IJobManager jobManager)
+        await reconcileLock.WaitAsync(cancellationToken);
+        try
         {
-            this.logger = Guard.Argument(logger, nameof(logger)).NotNull().Value;
-            this.templateRepository = Guard.Argument(templateRepository, nameof(templateRepository)).NotNull().Value;           
-            this.jobManager = Guard.Argument(jobManager, nameof(jobManager)).NotNull().Value;   
+            // Persisted templates are authoritative. A failed scheduler write is retried on the next pass.
+            var templates = await templateRepository.GetAllTemplatesAsync(cancellationToken);
+            await jobManager.ReconcileCronTriggersAsync(templates, cancellationToken);
         }
-
-        public async Task StartAsync(CancellationToken cancellationToken)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            var templates = await this.templateRepository.GetAllTemplatesAsync();
-            foreach (var template in templates)
-            {
-                foreach (var sessionTriger in template.Triggers.OfType<CronSessionTrigger>())
-                {
-                    try
-                    {
-                        await jobManager.AddCronJobAsync(template, sessionTriger);
-                    }
-                    catch (Exception ex)
-                    {
-                        logger.LogError(ex, "An exception occured while trying to create a quart job and trigger for {0} -> {1}", template.Name, sessionTriger.Name);                     
-                    }
-                }
-            }
+            logger.LogError(ex, "Unable to reconcile Quartz with persisted templates");
         }
-
-        public async Task StopAsync(CancellationToken cancellationToken)
+        finally
         {
-            await Task.CompletedTask;
+            reconcileLock.Release();
         }
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1));
+        do
+        {
+            await ReconcileAsync(stoppingToken);
+        }
+        while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 }

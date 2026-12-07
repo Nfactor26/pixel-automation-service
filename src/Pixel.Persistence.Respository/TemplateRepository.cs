@@ -1,10 +1,10 @@
 ﻿using Dawn;
 using Microsoft.Extensions.Logging;
 using MongoDB.Driver;
-using MongoDB.Driver.Linq;
 using Pixel.Persistence.Core.Models;
 using Pixel.Persistence.Core.Request;
 using Pixel.Persistence.Core.Response;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -62,10 +62,9 @@ namespace Pixel.Persistence.Respository
         }
 
         /// <inheritdoc/>
-        public async Task<IEnumerable<SessionTemplate>> GetAllTemplatesAsync()
+        public async Task<IEnumerable<SessionTemplate>> GetAllTemplatesAsync(CancellationToken cancellationToken = default)
         {
-            var result = await templates.FindAsync<SessionTemplate>(t => true);
-            return await result.ToListAsync();
+            return await templates.Find(t => true).ToListAsync(cancellationToken);
         }
 
         /// <inheritdoc/>
@@ -100,70 +99,22 @@ namespace Pixel.Persistence.Respository
         }
 
         /// <inheritdoc/>
-        public async Task AddTriggerAsync(SessionTemplate template, SessionTrigger trigger)
+        public async Task<bool> TryReplaceTriggersAsync(SessionTemplate template, IReadOnlyList<SessionTrigger> triggers)
         {
-            Guard.Argument(template, nameof(template)).NotNull();
-            Guard.Argument(trigger, nameof(trigger)).NotNull();            
-            template.Triggers.Add(trigger);
-            await templates.UpdateOneAsync(x => x.Id.Equals(template.Id), Builders<SessionTemplate>.Update.Set(x => x.Triggers, template.Triggers), null, CancellationToken.None);            
-        }
-
-        /// <inheritdoc/>
-        public async Task DeleteTriggerAsync(SessionTemplate template, SessionTrigger trigger)
-        {
-            Guard.Argument(template, nameof(template)).NotNull();
-            Guard.Argument(trigger, nameof(trigger)).NotNull();
-            template.Triggers.RemoveAll(x => x.Equals(trigger));         
-            await templates.UpdateOneAsync(x => x.Id.Equals(template.Id), Builders<SessionTemplate>.Update.Set(x => x.Triggers, template.Triggers), null, CancellationToken.None);
-        }
-
-        /// <inheritdoc/>
-        public async Task PauseTemplateAsync(string templateName)
-        {
-            var template = await GetTemplateByNameAsync(templateName);
-            foreach(var trigger in template.Triggers) 
+            var filters = Builders<SessionTemplate>.Filter;
+            var revision = filters.Eq(x => x.Revision, template.Revision);
+            // Legacy documents without a revision deserialize with Document's initial revision.
+            if (template.Revision == 1)
             {
-                await ToggleTriggerStateAsync(templateName, trigger.Name, false);
-                logger.LogInformation("Trigger {0} for template {1} was is now marked disabled", trigger.Name, templateName);
+                revision |= filters.Exists(x => x.Revision, false);
             }
+            var filter = filters.Eq(x => x.Id, template.Id) & revision;
+            var update = Builders<SessionTemplate>.Update
+                .Set(x => x.Triggers, triggers.ToList())
+                .Set(x => x.Revision, template.Revision + 1);
+            var result = await templates.UpdateOneAsync(filter, update);
+            return result.MatchedCount == 1;
         }
 
-        /// <inheritdoc/>
-        public async Task ResumeTemplateAsync(string templateName)
-        {
-            var template = await GetTemplateByNameAsync(templateName);
-            foreach (var trigger in template.Triggers)
-            {
-                await ToggleTriggerStateAsync(templateName, trigger.Name, true);
-                logger.LogInformation("Trigger {0} for template {1} was is now marked enabled", trigger.Name, templateName);
-            }
-        }
-
-        /// <inheritdoc/>
-        public async Task PauseTriggerAsync(string templateName, string triggerName)
-        {           
-            await ToggleTriggerStateAsync(templateName, triggerName, false);
-            logger.LogInformation("Trigger {0} for template {1} was is now marked disabled", triggerName, templateName);
-        }
-
-        /// <inheritdoc/>
-        public async Task ResumeTriggerAsync(string templateName, string triggerName)
-        {
-            await ToggleTriggerStateAsync(templateName, triggerName, true);
-            logger.LogInformation("Trigger {0} for template {1} was is now marked enabled", triggerName, templateName);
-        }
-
-        async Task ToggleTriggerStateAsync(string templateName, string triggerName, bool state)
-        {
-            Guard.Argument(templateName, nameof(templateName)).NotNull().NotEmpty();
-            Guard.Argument(triggerName, nameof(triggerName)).NotNull().NotEmpty();
-            var template = await GetTemplateByNameAsync(templateName);
-            var trigger = template.Triggers.FirstOrDefault(x => x.Name == triggerName);
-            trigger.IsEnabled = state;
-            var filter = Builders<SessionTemplate>.Filter.Eq(x => x.Name, templateName)
-                       & Builders<SessionTemplate>.Filter.ElemMatch(x => x.Triggers, Builders<SessionTrigger>.Filter.Eq(x => x.Name, triggerName));
-            var update = Builders<SessionTemplate>.Update.Set(x => x.Triggers.FirstMatchingElement(), trigger);
-            await this.templates.UpdateOneAsync(filter, update);
-        }
     }
 }

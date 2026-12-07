@@ -267,18 +267,13 @@ namespace Pixel.Persistence.Respository
         }
 
         ///<inheritdoc/>
-        public async Task MoveControlToScreen(string applicationId, string controlId, string targetScreenId)
+        public Task<bool> MoveControlToScreen(string applicationId, string controlId, string targetScreenId)
         {
             Guard.Argument(applicationId, nameof(applicationId)).NotNull().NotWhiteSpace();
             Guard.Argument(targetScreenId, nameof(targetScreenId)).NotNull().NotWhiteSpace();
-            Guard.Argument(controlId, nameof(controlId)).NotNull().NotWhiteSpace();       
-          
-            string currentScreen = await GetScreenForControl(applicationId, controlId);
-            if(!string.IsNullOrEmpty(currentScreen))
-            {
-                await DeleteControlFromScreen(applicationId, controlId, currentScreen);
-            }
-            await AddControlToScreen(applicationId, controlId, targetScreenId);
+            Guard.Argument(controlId, nameof(controlId)).NotNull().NotWhiteSpace();
+
+            return MoveScreenMemberAsync(applicationId, controlId, targetScreenId, nameof(ApplicationScreen.AvailableControls));
         }
 
         public async Task<string> GetScreenForControl(string applicationId, string controlId)
@@ -323,7 +318,7 @@ namespace Pixel.Persistence.Respository
             Guard.Argument(screenId, nameof(screenId)).NotNull().NotWhiteSpace();
             Guard.Argument(prefabId, nameof(prefabId)).NotNull().NotWhiteSpace();
 
-            string currentScreen = await GetScreenForControl(applicationId, prefabId);
+            string currentScreen = await GetScreenForPrefab(applicationId, prefabId);
             if (!string.IsNullOrEmpty(currentScreen))
             {
                 var filter = Builders<BsonDocument>.Filter.Eq("ApplicationId", applicationId);
@@ -345,18 +340,38 @@ namespace Pixel.Persistence.Respository
         }
 
         ///<inheritdoc/>
-        public async Task MovePrefabToScreen(string applicationId, string prefabId, string targetScreenId)
+        public Task<bool> MovePrefabToScreen(string applicationId, string prefabId, string targetScreenId)
         {
             Guard.Argument(applicationId, nameof(applicationId)).NotNull().NotWhiteSpace();
             Guard.Argument(targetScreenId, nameof(targetScreenId)).NotNull().NotWhiteSpace();
             Guard.Argument(prefabId, nameof(prefabId)).NotNull().NotWhiteSpace();
 
-            string currentScreen = await GetScreenForPrefab(applicationId, prefabId);
-            if (!string.IsNullOrEmpty(currentScreen))
+            return MoveScreenMemberAsync(applicationId, prefabId, targetScreenId, nameof(ApplicationScreen.AvailablePrefabs));
+        }
+
+        private async Task<bool> MoveScreenMemberAsync(string applicationId, string memberId, string targetScreenId, string memberField)
+        {
+            var filter = Builders<BsonDocument>.Filter.Eq("ApplicationId", applicationId)
+                & Builders<BsonDocument>.Filter.Eq("Screens.ScreenId", targetScreenId);
+
+            var update = Builders<BsonDocument>.Update
+                .Pull($"Screens.$[previous].{memberField}", memberId)
+                .AddToSet($"Screens.$[destination].{memberField}", memberId);
+            var options = new UpdateOptions
             {
-                await DeletePrefabFromScreen(applicationId, prefabId, currentScreen);
-            }
-            await AddPrefabToScreen(applicationId, prefabId, targetScreenId);
+                ArrayFilters = new[]
+                {
+                    new BsonDocumentArrayFilterDefinition<BsonDocument>(new BsonDocument
+                    {
+                        { "previous.ScreenId", new BsonDocument("$ne", targetScreenId) },
+                        { $"previous.{memberField}", memberId }
+                    }),
+                    new BsonDocumentArrayFilterDefinition<BsonDocument>(new BsonDocument("destination.ScreenId", targetScreenId))
+                }
+            };
+
+            var result = await applicationsCollection.UpdateOneAsync(filter, update, options);
+            return result.MatchedCount == 1;
         }
 
         ///<inheritdoc/>
@@ -365,7 +380,8 @@ namespace Pixel.Persistence.Respository
             var application = await FindApplicationByIdAsync(applicationId);
             foreach (var screen in application["Screens"].AsBsonArray)
             {
-                if (screen["AvailablePrefabs"].AsBsonArray.Contains(prefabId))
+                if (screen.AsBsonDocument.TryGetValue(nameof(ApplicationScreen.AvailablePrefabs), out var prefabs)
+                    && prefabs.IsBsonArray && prefabs.AsBsonArray.Contains(prefabId))
                 {
                     return screen["ScreenId"].ToString();
                 }

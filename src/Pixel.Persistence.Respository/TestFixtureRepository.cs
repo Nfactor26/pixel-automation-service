@@ -80,15 +80,17 @@ public class TestFixtureRepository : ITestFixtureRepository
     public async Task AddFixturesAsync(string projectId, string projectVersion, IEnumerable<TestFixture> fixtures, CancellationToken cancellationToken)
     {
         Guard.Argument(fixtures).NotNull();
-        if(fixtures.Any())
+        var clonedFixtures = fixtures.ToList();
+        if (clonedFixtures.Count > 0)
         {
-            foreach (var fixture in fixtures)
+            foreach (var fixture in clonedFixtures)
             {
                 fixture.ProjectId = projectId;
                 fixture.ProjectVersion = projectVersion;
             }
             //we don't update entry in the  references file as this method is used when cloning a project version and references file will already have required entries
-            await fixturesCollection.InsertManyAsync(fixtures, new InsertManyOptions(), cancellationToken).ConfigureAwait(false);          
+            var destinationFilter = ProjectVersionFilter.For<TestFixture>(projectId, projectVersion, x => x.ProjectId, x => x.ProjectVersion);
+            await VersionCloneBatchWriter.InsertOrVerifyAsync(fixturesCollection, clonedFixtures, destinationFilter, cancellationToken).ConfigureAwait(false);
         }      
     }
 

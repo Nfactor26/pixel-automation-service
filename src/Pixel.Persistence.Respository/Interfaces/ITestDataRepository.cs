@@ -47,13 +47,13 @@ namespace Pixel.Persistence.Respository.Interfaces
         Task AddDataSourceAsync(string projectId, string projectVersion, string groupName, TestDataSource dataSource, CancellationToken cancellationToken);
 
         /// <summary>
-        /// Add multiple TestDataSources to a given version of project
+        /// Copies a batch of test data sources into a destination project version.
         /// </summary>
-        /// <param name="projectId"></param>
-        /// <param name="projectVersion"></param>
-        /// <param name="dataSources"></param>
-        /// <param name="cancellationToken"></param>
-        /// <returns></returns>
+        /// <remarks>Supplied data sources carry stable clone IDs. Identical existing copies are reused, and the cloned references already contain group membership.</remarks>
+        /// <param name="projectId">The project that owns the destination.</param>
+        /// <param name="projectVersion">The destination version.</param>
+        /// <param name="dataSources">The non-empty batch of data sources to copy.</param>
+        /// <param name="cancellationToken">Cancels database operations.</param>
         Task AddDataSourcesAsync(string projectId, string projectVersion, IEnumerable<TestDataSource> dataSources, CancellationToken cancellationToken);
 
         /// <summary>

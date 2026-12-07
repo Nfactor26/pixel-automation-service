@@ -98,14 +98,17 @@ namespace Pixel.Persistence.Respository
             Guard.Argument(projectVersion, nameof(projectVersion)).NotNull().NotEmpty();
             Guard.Argument(dataSources, nameof(dataSources)).NotNull().NotEmpty();
 
-            foreach (var dataSource in dataSources)
+            var clonedDataSources = dataSources.ToList();
+
+            foreach (var dataSource in clonedDataSources)
             {
                 dataSource.ProjectId = projectId;
                 dataSource.ProjectVersion = projectVersion;
             }
             //we don't update entry in the  references file as this method is used when cloning a project version and references file will already have required entries
-            await testDataCollection.InsertManyAsync(dataSources, new InsertManyOptions(), cancellationToken).ConfigureAwait(false);
-            logger.LogInformation("{0} test data sources were added to version {1} of project {2}", dataSources.Count(), projectVersion, projectId);
+            var destinationFilter = ProjectVersionFilter.For<TestDataSource>(projectId, projectVersion, x => x.ProjectId, x => x.ProjectVersion);
+            await VersionCloneBatchWriter.InsertOrVerifyAsync(testDataCollection, clonedDataSources, destinationFilter, cancellationToken).ConfigureAwait(false);
+            logger.LogInformation("{0} test data sources were added to version {1} of project {2}", clonedDataSources.Count, projectVersion, projectId);
         }
 
         /// <inheritdoc/>  

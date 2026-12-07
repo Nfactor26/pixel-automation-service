@@ -4,7 +4,6 @@ using NSubstitute;
 using NUnit.Framework;
 using Pixel.Persistence.Core.Models;
 using Pixel.Persistence.Respository;
-using Pixel.Persistence.Respository.Interfaces;
 using Pixel.Persistence.Tests.Infrastructure;
 using System;
 using System.Threading;
@@ -50,11 +49,6 @@ public sealed class ProjectsRepositoryTests
         return new ProjectsRepository(
             Substitute.For<ILogger<ProjectsRepository>>(),
             TestMongoSettings.Create(),
-            database,
-            Substitute.For<ITestFixtureRepository>(),
-            Substitute.For<ITestCaseRepository>(),
-            Substitute.For<IReferencesRepository>(),
-            Substitute.For<ITestDataRepository>(),
-            Substitute.For<IProjectFilesRepository>());
+            database);
     }
 }

@@ -18,4 +18,4 @@
 
 ## Refactoring follow-up
 
-Task 4 remains in its existing stash. The coverage plan records an existing prefab membership regression to exercise alongside the Task 4 fix. [Repository coverage plan](../docs/REPOSITORY-COVERAGE-PLAN.md)
+The baseline suite was established while Task 4 was stashed. The Task 4 change record describes the restored refactor and the subsequent test migration. [Repository coverage plan](../docs/REPOSITORY-COVERAGE-PLAN.md) · [Task 4 change record](task-4-persistence-refactor.md)

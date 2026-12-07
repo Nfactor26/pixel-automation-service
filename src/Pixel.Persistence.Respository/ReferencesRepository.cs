@@ -1,5 +1,6 @@
 ﻿using Dawn;
 using Microsoft.Extensions.Logging;
+using MongoDB.Bson;
 using MongoDB.Driver;
 using MongoDB.Driver.Linq;
 using Pixel.Persistence.Core.Models;
@@ -185,8 +186,33 @@ public class ReferencesRepository : IReferencesRepository
     /// <inheritdoc/> 
     public async Task MoveDataSourceToGroupAsync(string projectId, string projectVersion, string testDataSourceId, string currentGroup, string newGroup)
     {
-        await DeleteDataSourceAsync(projectId, projectVersion, testDataSourceId);
-        await AddDataSourceToGroupAsync(projectId, projectVersion, newGroup, testDataSourceId);
+        var groups = Builders<KeyCollectionPair<string>>.Filter;
+        var sourceOrDestinationHasDataSource = groups.In(group => group.GroupName, new[] { currentGroup, newGroup })
+            & groups.AnyEq(group => group.Collection, testDataSourceId);
+        var filter = ProjectVersionFilter.For<ProjectReferences>(projectId, projectVersion, x => x.ProjectId, x => x.ProjectVersion)
+            & Builders<ProjectReferences>.Filter.ElemMatch(x => x.TestDataSources, groups.Eq(group => group.GroupName, newGroup))
+            & Builders<ProjectReferences>.Filter.ElemMatch(x => x.TestDataSources, sourceOrDestinationHasDataSource);
+
+        var update = Builders<ProjectReferences>.Update.AddToSet("TestDataSources.$[destination].Collection", testDataSourceId);
+        var arrayFilters = new List<ArrayFilterDefinition>
+        {
+            new BsonDocumentArrayFilterDefinition<BsonDocument>(new BsonDocument("destination.GroupName", newGroup))
+        };
+        if (currentGroup != newGroup)
+        {
+            update = update.Pull("TestDataSources.$[source].Collection", testDataSourceId);
+            arrayFilters.Add(new BsonDocumentArrayFilterDefinition<BsonDocument>(new BsonDocument
+            {
+                { "source.GroupName", currentGroup },
+                { "source.Collection", testDataSourceId }
+            }));
+        }
+
+        var result = await referencesCollection.UpdateOneAsync(filter, update, new UpdateOptions { ArrayFilters = arrayFilters });
+        if (result.MatchedCount == 0)
+        {
+            throw new InvalidOperationException($"Cannot move data source '{testDataSourceId}' from '{currentGroup}' to '{newGroup}' in project '{projectId}' version '{projectVersion}'.");
+        }
     }
 
     /// <inheritdoc/>  

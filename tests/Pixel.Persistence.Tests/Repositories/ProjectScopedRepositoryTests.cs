@@ -29,7 +29,7 @@ public sealed class ProjectScopedRepositoryTests
             .Returns(Task.FromResult(1L));
         var database = new MongoDatabaseHarness().AddCollection(collection).Database;
         var repository = new PrefabsRepository(Substitute.For<ILogger<PrefabsRepository>>(), TestMongoSettings.Create(), database,
-            Substitute.For<IPrefabFilesRepository>(), Substitute.For<IReferencesRepository>());
+            Substitute.For<IReferencesRepository>());
 
         Assert.That(await repository.IsPrefabDeleted("prefab-a"), Is.True);
         var rendered = captured.Render(new RenderArgs<PrefabProject>(BsonSerializer.SerializerRegistry.GetSerializer<PrefabProject>(), BsonSerializer.SerializerRegistry));
@@ -45,7 +45,7 @@ public sealed class ProjectScopedRepositoryTests
         references.IsPrefabInUse("prefab-a").Returns(Task.FromResult(true));
         var database = new MongoDatabaseHarness().AddCollection(collection).Database;
         var repository = new PrefabsRepository(Substitute.For<ILogger<PrefabsRepository>>(), TestMongoSettings.Create(), database,
-            Substitute.For<IPrefabFilesRepository>(), references);
+            references);
 
         Assert.ThrowsAsync<InvalidOperationException>(() => repository.DeletePrefabAsync("prefab-a"));
         _ = collection.DidNotReceive().FindOneAndUpdateAsync<PrefabProject>(

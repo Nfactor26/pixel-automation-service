@@ -1,9 +1,12 @@
 ﻿using Dawn;
-using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Logging;
+using Pixel.Automation.Core;
+using Pixel.Persistence.Core.Models;
+using Pixel.Persistence.Respository;
 using Pixel.Persistence.Services.Api.Hubs;
 using Quartz;
 using System;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -15,18 +18,20 @@ namespace Pixel.Persistence.Services.Api.Jobs
     public class ProcessTriggerJob : IJob
     {
         private readonly ILogger logger;
-        private readonly IHubContext<AgentsHub, IAgentClient> agentsHub;
         private readonly IAgentManager agentManager;
+        private readonly ITemplateRepository templateRepository;
         
         /// <summary>
         /// constructor
         /// </summary>
         /// <param name="logger"></param>     
         /// <param name="agentManager"></param>
-        public ProcessTriggerJob(ILogger<ProcessTriggerJob> logger, IAgentManager agentManager)
+        /// <param name="templateRepository">Reads the current saved trigger settings before dispatching a scheduled run.</param>
+        public ProcessTriggerJob(ILogger<ProcessTriggerJob> logger, IAgentManager agentManager, ITemplateRepository templateRepository)
         {
             this.logger = Guard.Argument(logger, nameof(logger)).NotNull().Value;          
             this.agentManager = Guard.Argument(agentManager, nameof(agentManager)).NotNull().Value; 
+            this.templateRepository = templateRepository;
         }
 
         /// </inheritdoc>        
@@ -40,6 +45,22 @@ namespace Pixel.Persistence.Services.Api.Jobs
                 string handler = dataMap["handler-key"].ToString();
                 string arguments = dataMap["handler-arguments"].ToString();
                 string agentGroup = dataMap["agent-group"].ToString();
+                if (context.Trigger is ICronTrigger cron)
+                {
+                    var storedTemplate = await templateRepository.GetTemplateByIdAsync(dataMap.GetString("template-id"));
+                    var definition = storedTemplate?.Triggers.OfType<CronSessionTrigger>()
+                        .FirstOrDefault(item => item.Name == trigger);
+                    if (definition is null || storedTemplate.Name != template || !definition.IsEnabled
+                        || !CronExpression.TryParse(definition.CronExpression, out var expression)
+                        || expression.CronExpressionString != cron.CronExpressionString)
+                    {
+                        return;
+                    }
+
+                    handler = definition.Handler;
+                    arguments = definition.Parameters.ToCommaSeperateString();
+                    agentGroup = definition.Group;
+                }
                 logger.LogInformation("Trigger : {0} activated for template : {1}, handler : {2}", trigger, template, handler);
                 await agentManager.ExecuteTemplateAsync(template, handler, agentGroup, arguments, cancellationToken);
             }

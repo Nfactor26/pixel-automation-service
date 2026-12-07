@@ -18,7 +18,6 @@ namespace Pixel.Persistence.Respository
     {
         private readonly ILogger logger;
         private readonly IMongoCollection<PrefabProject> prefabsCollection;     
-        private readonly IPrefabFilesRepository prefabFilesRepossitory;
         private readonly IReferencesRepository referencesRepository;
         private static readonly InsertOneOptions InsertOneOptions = new InsertOneOptions();
 
@@ -28,12 +27,11 @@ namespace Pixel.Persistence.Respository
         /// <param name="logger"></param>
         /// <param name="dbSettings"></param>
         public PrefabsRepository(ILogger<PrefabsRepository> logger, IMongoDbSettings dbSettings, IMongoDatabase database,
-            IPrefabFilesRepository prefabFilesRepository, IReferencesRepository referencesRepository)
+            IReferencesRepository referencesRepository)
         {
             Guard.Argument(dbSettings, nameof(dbSettings)).NotNull();
             this.logger = Guard.Argument(logger, nameof(logger)).NotNull().Value;
             this.prefabsCollection = database.GetCollection<PrefabProject>(dbSettings.PrefabProjectsCollectionName);
-            this.prefabFilesRepossitory = Guard.Argument(prefabFilesRepository, nameof(prefabFilesRepository)).NotNull().Value;
             this.referencesRepository = Guard.Argument(referencesRepository, nameof(referencesRepository)).NotNull().Value;
 
         }
@@ -69,44 +67,6 @@ namespace Pixel.Persistence.Respository
             }
             await prefabsCollection.InsertOneAsync(prefabProject, InsertOneOptions, cancellationToken).ConfigureAwait(false);
             logger.LogInformation("Prefab project {0} was added.", prefabProject);
-        }
-
-        /// <inheritdoc/>
-        public async Task AddPrefabVersionAsync(string prefabId, VersionInfo newVersion, VersionInfo cloneFrom, CancellationToken cancellationToken)
-        {
-            var filter = Builders<PrefabProject>.Filter.Eq(x => x.ProjectId, prefabId)
-                          & Builders<PrefabProject>.Filter.ElemMatch(x => x.AvailableVersions, Builders<VersionInfo>.Filter.Eq(x => x.Version, newVersion.Version));
-            var projectVersions = (await this.prefabsCollection.FindAsync<List<VersionInfo>>(filter, new FindOptions<PrefabProject, List<VersionInfo>>()
-            {
-                Projection = Builders<PrefabProject>.Projection.Expression(u => u.AvailableVersions)
-            }))
-            .ToList().FirstOrDefault();
-            
-            if (projectVersions?.Contains(newVersion) ?? false)
-            {
-                throw new InvalidOperationException($"Version {newVersion} already exists for prefab {prefabId}");
-            }
-
-            var prefabReferences = await this.referencesRepository.GetProjectReferences(prefabId, cloneFrom.Version.ToString());
-            prefabReferences.Id = string.Empty;
-            await this.referencesRepository.AddProjectReferences(prefabId, newVersion.ToString(), prefabReferences);
-
-            
-            await foreach (var file in this.prefabFilesRepossitory.GetFilesAsync(prefabId, cloneFrom.ToString(), new string[] { }))
-            {
-                //when creating a copy from previous version, we don't want dll and pdb files to be brough in to new version.                
-                if(Path.GetExtension(file.FileName).Equals(".dll") || Path.GetExtension(file.FileName).Equals(".pdb"))
-                {                  
-                    continue;
-                }
-                await this.prefabFilesRepossitory.AddOrUpdateFileAsync(prefabId, newVersion.ToString(), file);
-            }
-
-            filter = Builders<PrefabProject>.Filter.Eq(x => x.ProjectId, prefabId);
-            var push = Builders<PrefabProject>.Update.Push(t => t.AvailableVersions, newVersion)
-                .Set(t => t.LastUpdated, DateTime.UtcNow)
-                .Inc(t => t.Revision, 1);
-            await this.prefabsCollection.UpdateOneAsync(filter, push);
         }
 
         /// <inheritdoc/>

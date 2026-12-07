@@ -40,13 +40,13 @@ public interface ITestFixtureRepository
     Task AddFixtureAsync(string projectId, string projectVersion, TestFixture fixture, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Add multiple TestFixtures to a given version of project
+    /// Copies a batch of fixtures into a destination project version.
     /// </summary>
-    /// <param name="projectId"></param>
-    /// <param name="projectVersio"></param>
-    /// <param name="fixtures"></param>
-    /// <param name="cancellationToken"></param>
-    /// <returns></returns>
+    /// <remarks>Supplied fixtures carry stable clone IDs. Identical existing copies are reused, and the cloned references already contain fixture membership.</remarks>
+    /// <param name="projectId">The project that owns the destination.</param>
+    /// <param name="projectVersion">The destination version.</param>
+    /// <param name="fixtures">The fixtures to copy. An empty batch is skipped.</param>
+    /// <param name="cancellationToken">Cancels database operations.</param>
     Task AddFixturesAsync(string projectId, string projectVersion, IEnumerable<TestFixture> fixtures, CancellationToken cancellationToken);
 
     /// <summary>

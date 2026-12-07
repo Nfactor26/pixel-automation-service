@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using Pixel.Persistence.Core.Models;
 using Pixel.Persistence.Core.Request;
 using Pixel.Persistence.Respository;
+using Pixel.Persistence.Respository.Interfaces;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -20,17 +21,19 @@ namespace Pixel.Persistence.Services.Api.Controllers
         private readonly ILogger<PrefabsController> logger;
         private readonly IApplicationRepository applicationRepository;
         private readonly IPrefabsRepository prefabsRepository;
+        private readonly IVersionCloneService versionCloneService;
 
         /// <summary>
         /// constructor
         /// </summary>
         /// <param name="logger"></param>
         /// <param name="projectRepository"></param>
-        public PrefabsController(ILogger<PrefabsController> logger, IPrefabsRepository prefabsRepository, IApplicationRepository applicationRepository)
+        public PrefabsController(ILogger<PrefabsController> logger, IPrefabsRepository prefabsRepository, IApplicationRepository applicationRepository, IVersionCloneService versionCloneService)
         {
             this.logger = Guard.Argument(logger, nameof(logger)).NotNull().Value;
             this.prefabsRepository = Guard.Argument(prefabsRepository, nameof(prefabsRepository)).NotNull().Value;
             this.applicationRepository = Guard.Argument(applicationRepository, nameof(applicationRepository)).NotNull().Value; 
+            this.versionCloneService = Guard.Argument(versionCloneService, nameof(versionCloneService)).NotNull().Value;
         }
 
         [HttpGet("id/{prefabId}")]
@@ -115,7 +118,7 @@ namespace Pixel.Persistence.Services.Api.Controllers
                 {
                     return Conflict($"Prefab : {prefabId} is marked deleted. New version can't be added.");
                 }
-                await prefabsRepository.AddPrefabVersionAsync(prefabId, request.NewVersion, request.CloneFrom, CancellationToken.None);
+                await versionCloneService.ClonePrefabVersionAsync(prefabId, request.NewVersion, request.CloneFrom, CancellationToken.None);
                 return Ok(request.NewVersion);
             }
             catch (Exception ex)

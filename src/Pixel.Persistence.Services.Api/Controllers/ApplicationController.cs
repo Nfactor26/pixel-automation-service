@@ -193,8 +193,8 @@ namespace Pixel.Persistence.Services.Api.Controllers
         {
             try
             {
-                await applicationRepository.MoveControlToScreen(applicationId, controlId, targetScreenId);
-                return Ok();
+                var moved = await applicationRepository.MoveControlToScreen(applicationId, controlId, targetScreenId);
+                return moved ? Ok() : NotFound($"Screen '{targetScreenId}' was not found for application '{applicationId}'.");
             }
             catch (Exception ex)
             {
@@ -215,8 +215,8 @@ namespace Pixel.Persistence.Services.Api.Controllers
         {
             try
             {
-                await applicationRepository.MovePrefabToScreen(applicationId, prefabId, targetScreenId);
-                return Ok();
+                var moved = await applicationRepository.MovePrefabToScreen(applicationId, prefabId, targetScreenId);
+                return moved ? Ok() : NotFound($"Screen '{targetScreenId}' was not found for application '{applicationId}'.");
             }
             catch (Exception ex)
             {

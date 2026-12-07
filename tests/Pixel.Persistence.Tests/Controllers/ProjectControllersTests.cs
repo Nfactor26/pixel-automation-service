@@ -74,14 +74,15 @@ public class ProjectControllersTests
     public async Task ProjectVersionReturnsRequestedVersionAndForwardsCloneSource()
     {
         var repository = Substitute.For<IProjectsRepository>();
-        var controller = new ProjectsController(NullLogger<ProjectsController>.Instance, repository);
+        var clones = Substitute.For<IVersionCloneService>();
+        var controller = new ProjectsController(NullLogger<ProjectsController>.Instance, repository, clones);
         var destination = new VersionInfo { Version = new Version(2, 0) };
         var source = new VersionInfo { Version = new Version(1, 0) };
 
         var result = await controller.AddProjectVersionAsync("project", new AddProjectVersionRequest(destination, source));
 
         Assert.That(result.Result, Is.TypeOf<OkObjectResult>().With.Property("Value").SameAs(destination));
-        await repository.Received(1).AddProjectVersionAsync("project", destination, source, CancellationToken.None);
+        await clones.Received(1).CloneProjectVersionAsync("project", destination, source, CancellationToken.None);
     }
 
     [Test(Description = "Returns HTTP 200 with an empty collection when the repository has no projects.")]
@@ -89,7 +90,7 @@ public class ProjectControllersTests
     {
         var repository = Substitute.For<IProjectsRepository>();
         repository.FindAllAsync(CancellationToken.None).Returns(Array.Empty<AutomationProject>());
-        var controller = new ProjectsController(NullLogger<ProjectsController>.Instance, repository);
+        var controller = new ProjectsController(NullLogger<ProjectsController>.Instance, repository, Substitute.For<IVersionCloneService>());
 
         var result = await controller.GetAllAsync();
 
@@ -102,7 +103,8 @@ public class ProjectControllersTests
     {
         var repository = Substitute.For<IPrefabsRepository>();
         repository.IsPrefabDeleted("prefab").Returns(isDeleted);
-        var controller = new PrefabsController(NullLogger<PrefabsController>.Instance, repository, Substitute.For<IApplicationRepository>());
+        var clones = Substitute.For<IVersionCloneService>();
+        var controller = new PrefabsController(NullLogger<PrefabsController>.Instance, repository, Substitute.For<IApplicationRepository>(), clones);
         var destination = new VersionInfo { Version = new Version(2, 0) };
         var source = new VersionInfo { Version = new Version(1, 0) };
 
@@ -111,12 +113,12 @@ public class ProjectControllersTests
         if (isDeleted)
         {
             Assert.That(result.Result, Is.TypeOf<ConflictObjectResult>());
-            await repository.DidNotReceiveWithAnyArgs().AddPrefabVersionAsync(default, default, default, default);
+            await clones.DidNotReceiveWithAnyArgs().ClonePrefabVersionAsync(default, default, default, default);
         }
         else
         {
             Assert.That(result.Result, Is.TypeOf<OkObjectResult>().With.Property("Value").SameAs(destination));
-            await repository.Received(1).AddPrefabVersionAsync("prefab", destination, source, CancellationToken.None);
+            await clones.Received(1).ClonePrefabVersionAsync("prefab", destination, source, CancellationToken.None);
         }
     }
 

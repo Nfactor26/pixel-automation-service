@@ -1,217 +1,154 @@
-﻿using Dawn;
 using Microsoft.Extensions.Logging;
 using Pixel.Automation.Core;
 using Pixel.Persistence.Core.Models;
 using Quartz;
 using System;
-using System.Text;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace Pixel.Persistence.Services.Api.Jobs
+namespace Pixel.Persistence.Services.Api.Jobs;
+
+/// <summary>Manages Quartz cron schedules and on-demand trigger runs.</summary>
+public interface IJobManager
 {
-    /// <summary>
-    /// Contract to manage triggers and jobs using Quartz scheduler
-    /// </summary>
-    public interface IJobManager
+    /// <summary>Brings managed cron schedules into line with the saved template settings.</summary>
+    /// <remarks>Pass the complete set of templates. Managed cron schedules absent from that set are removed. On-demand triggers are outside reconciliation.</remarks>
+    /// <param name="templates">All persisted templates and their desired trigger settings.</param>
+    /// <param name="cancellationToken">Cancels scheduler operations.</param>
+    Task ReconcileCronTriggersAsync(IEnumerable<SessionTemplate> templates, CancellationToken cancellationToken);
+
+    /// <summary>Schedules a one-time execution using the supplied trigger settings.</summary>
+    /// <param name="template">The template to execute.</param>
+    /// <param name="trigger">The handler, agent group, and parameters for this execution.</param>
+    Task RunTriggerAsync(SessionTemplate template, SessionTrigger trigger);
+
+    /// <summary>Reads the next fire time from Quartz for a trigger.</summary>
+    /// <param name="jobName">The template name used as the Quartz trigger group.</param>
+    /// <param name="triggerName">The trigger name within that group.</param>
+    /// <returns>The next scheduled time, or <see langword="null"/> if Quartz has no next fire time.</returns>
+    Task<DateTimeOffset?> GetNextFireTimeUtcAsync(string jobName, string triggerName);
+}
+
+/// <inheritdoc/>
+public class JobManager(ILogger<JobManager> logger, ISchedulerFactory schedulerFactory) : IJobManager
+{
+    /// <inheritdoc/>
+    public async Task ReconcileCronTriggersAsync(IEnumerable<SessionTemplate> templates, CancellationToken cancellationToken)
     {
-        /// <summary>
-        /// Add a new trigger and create a job if required
-        /// </summary>
-        /// <param name="template"></param>
-        /// <param name="cronSessionTrigger"></param>
-        /// <returns></returns>
-        Task<DateTimeOffset> AddCronJobAsync(SessionTemplate template, CronSessionTrigger cronSessionTrigger);
+        var scheduler = await schedulerFactory.GetScheduler(cancellationToken);
+        var desiredKeys = new HashSet<TriggerKey>();
+        foreach (var template in templates)
+        {
+            foreach (var definition in template.Triggers.OfType<CronSessionTrigger>())
+            {
+                var key = new TriggerKey(definition.Name, template.Name);
+                if (!desiredKeys.Add(key))
+                {
+                    logger.LogWarning("Multiple cron triggers have the Quartz key {TriggerKey}", key);
+                    continue;
+                }
 
-        /// <summary>
-        /// Delete an existing trigger belonging to template
-        /// </summary>
-        /// <param name="template"></param>
-        /// <param name="sessionTrigger"></param>
-        /// <returns></returns>
-        Task<bool> DeleteTriggerAsync(SessionTemplate template, SessionTrigger sessionTrigger);       
-      
-        /// <summary>
-        /// Update trigger
-        /// </summary>
-        /// <param name="template"></param>
-        /// <param name="cronSessionTrigger"></param>
-        /// <returns></returns>
-        Task UpdateCronJobAsync(SessionTemplate template, CronSessionTrigger cronSessionTrigger);
+                try
+                {
+                    await SyncCronTriggerAsync(scheduler, template, definition, key, cancellationToken);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger.LogError(ex, "Unable to reconcile cron trigger {TriggerKey}", key);
+                }
+            }
+        }
 
-        /// <summary>
-        /// Create a new one time trigger and fire it
-        /// </summary>
-        /// <param name="template"></param>
-        /// <param name="cronSessionTrigger"></param>
-        /// <returns></returns>
-        Task RunTriggerAsync(SessionTemplate template, SessionTrigger cronSessionTrigger);
-
-        /// <summary>
-        /// Get next fimre time in Utc for a given trigger belonging to a given job
-        /// </summary>
-        /// <param name="jobName">Name of the job to which trigger belongs</param>
-        /// <param name="triggerName">Name of the trigger to be paused</param>
-        /// <returns></returns>
-        Task<DateTimeOffset?> GetNextFireTimeUtcAsync(string jobName, string triggerName);
-
-        /// <summary>
-        /// Pause trigger with a given name belonging to a given job
-        /// </summary>
-        /// <param name="jobName">Name of the job to which trigger belongs</param>
-        /// <param name="triggerName">Name of the trigger to be paused</param>
-        /// <returns></returns>
-        Task PauseTriggerAsync(string jobName, string triggerName);
-
-        /// <summary>
-        /// Resume trigger with a given name belonging to a given job
-        /// </summary>
-        /// <param name="jobName">Name of the job to which trigger belongs</param>
-        /// <param name="triggerName">Name of the trigger to be resumed</param>
-        /// <returns></returns>
-        Task ResumeTriggerAsync(string jobName, string triggerName);
-        
-        /// <summary>
-        /// Pause a job with a given name
-        /// </summary>
-        /// <param name="jobName">Name of the job to pause</param>
-        /// <returns></returns>
-        Task PauseJobAsync(string jobName);
-      
-        /// <summary>
-        /// Resume a job with a given name
-        /// </summary>
-        /// <param name="jobName">Name of the job to resume</param>
-        /// <returns></returns>
-        Task ResumeJobAsync(string jobName);
-       
+        var scheduledKeys = await scheduler.GetTriggerKeys(GroupMatcher<TriggerKey>.AnyGroup(), cancellationToken);
+        foreach (var key in scheduledKeys.Where(key => !desiredKeys.Contains(key)))
+        {
+            var trigger = await scheduler.GetTrigger(key, cancellationToken);
+            if (trigger is ICronTrigger && trigger.JobDataMap.ContainsKey("trigger-name"))
+            {
+                await scheduler.UnscheduleJob(key, cancellationToken);
+            }
+        }
     }
 
-    /// <summary>
-    /// Implementation of <see cref="IJobManager"/>
-    /// </summary>
-    public class JobManager : IJobManager
+    private static async Task SyncCronTriggerAsync(IScheduler scheduler, SessionTemplate template, CronSessionTrigger definition,
+        TriggerKey key, CancellationToken cancellationToken)
     {
-        private readonly ISchedulerFactory schedulerFactory;
-        private readonly ILogger logger;
-
-        /// <summary>
-        /// constructor
-        /// </summary>
-        /// <param name="scheduler"></param>
-        public JobManager(ILogger<JobManager> logger, ISchedulerFactory schedulerFactory)
+        var existing = await scheduler.GetTrigger(key, cancellationToken);
+        string arguments = definition.Parameters.ToCommaSeperateString();
+        string expression = CronExpression.Parse(definition.CronExpression).CronExpressionString;
+        if (existing is not ICronTrigger cron || cron.CronExpressionString != expression
+            || cron.JobDataMap.GetString("template-id") != template.Id
+            || cron.JobDataMap.GetString("handler-key") != definition.Handler
+            || cron.JobDataMap.GetString("handler-arguments") != arguments
+            || cron.JobDataMap.GetString("agent-group") != definition.Group)
         {
-            this.logger = Guard.Argument(logger, nameof(logger)).NotNull().Value;
-            this.schedulerFactory = Guard.Argument(schedulerFactory, nameof(schedulerFactory)).NotNull().Value;           
-        }
+            var job = await GetOrCreateJobAsync(scheduler, template.Name, cancellationToken);
+            var updated = TriggerBuilder.Create().WithIdentity(key)
+                .UsingJobData("template-id", template.Id)
+                .UsingJobData("trigger-name", definition.Name)
+                .UsingJobData("handler-key", definition.Handler)
+                .UsingJobData("handler-arguments", arguments)
+                .UsingJobData("agent-group", definition.Group)
+                .ForJob(job).WithCronSchedule(expression).StartNow().Build();
 
-        /// <inheritdoc/>
-        public async Task<DateTimeOffset> AddCronJobAsync(SessionTemplate template, CronSessionTrigger cronSessionTrigger)
-        {
-            var scheduler = await this.schedulerFactory.GetScheduler();
-            JobKey jobKey = new JobKey(template.Name, template.Name);
-            var job = await scheduler.GetJobDetail(jobKey);
-            if (job == null)
+            if (existing is null)
             {
-                job = JobBuilder.Create<ProcessTriggerJob>()
-                   .WithIdentity(jobKey).StoreDurably(true)
-                   .UsingJobData("template-name", template.Name)
-                   .Build();
-                await scheduler.AddJob(job, new AddJobOptions { Replace = true });
-                logger.LogInformation("Created a new quartz job for template : {0}", template.Name);
-            }
-            var trigger = TriggerBuilder.Create().WithIdentity(cronSessionTrigger.Name, template.Name)
-                .UsingJobData("trigger-name", cronSessionTrigger.Name)
-                .UsingJobData("handler-key", cronSessionTrigger.Handler)
-                .UsingJobData("handler-arguments", cronSessionTrigger.Parameters.ToCommaSeperateString())
-                .UsingJobData("agent-group", cronSessionTrigger.Group)
-                .ForJob(job).WithCronSchedule(cronSessionTrigger.CronExpression).StartNow().Build();
-            logger.LogInformation("Created a new trigger job for job : {0}, trigger : {1}", template.Name, cronSessionTrigger.Name);
-            var scheduledTime = await scheduler.ScheduleJob(trigger, cancellationToken: CancellationToken.None);
-            if(!cronSessionTrigger.IsEnabled)
-            {
-                await scheduler.PauseTrigger(trigger.Key);
-            }
-            return cronSessionTrigger.IsEnabled ? scheduledTime : DateTimeOffset.MaxValue;
-        }
-
-        /// <inheritdoc/>
-        public async Task UpdateCronJobAsync(SessionTemplate template, CronSessionTrigger cronSessionTrigger)
-        {
-            await DeleteTriggerAsync(template, cronSessionTrigger);
-            await AddCronJobAsync(template, cronSessionTrigger);
-        }
-
-        /// <inheritdoc/>
-        public async Task<bool> DeleteTriggerAsync(SessionTemplate template, SessionTrigger sessionTrigger)
-        {
-            var scheduler = await this.schedulerFactory.GetScheduler();           
-            bool wasRemoved = await scheduler.UnscheduleJob(new TriggerKey(sessionTrigger.Name, template.Name));
-            if(wasRemoved)
-            {
-                logger.LogInformation("Trigger {0} was deleted from job {1}", sessionTrigger.Name, template.Name);
+                await scheduler.ScheduleJob(updated, cancellationToken: cancellationToken);
             }
             else
             {
-                logger.LogWarning("Trigger {0} could not be deleted from job {1}", sessionTrigger.Name, template.Name);
+                await scheduler.RescheduleJob(key, updated, cancellationToken);
             }
-            return wasRemoved;
         }
 
-        /// <inheritdoc/>
-        public async Task RunTriggerAsync(SessionTemplate template, SessionTrigger sessionTrigger)
+        var state = await scheduler.GetTriggerState(key, cancellationToken);
+        if (definition.IsEnabled && state == TriggerState.Paused)
         {
-            var scheduler = await this.schedulerFactory.GetScheduler();
-            JobKey jobKey = new JobKey(template.Name, template.Name);
-            var job = await scheduler.GetJobDetail(jobKey);                  
-            var trigger = TriggerBuilder.Create().WithIdentity($"{sessionTrigger.Name}-{DateTime.Now.ToString("hh-mm-ss")}", template.Name)
-              .UsingJobData("trigger-name", sessionTrigger.Name)
-              .UsingJobData("handler-key", sessionTrigger.Handler)
-              .UsingJobData("handler-arguments", sessionTrigger.Parameters.ToCommaSeperateString())
-              .UsingJobData("agent-group", sessionTrigger.Group)
-              .ForJob(job).StartNow().Build(); 
-            await scheduler.ScheduleJob(trigger, cancellationToken: CancellationToken.None);
-            logger.LogInformation("Adhoc one-time trigger with identity : {0} was created and scheduled", trigger.Key);
+            await scheduler.ResumeTrigger(key, cancellationToken);
         }
+        else if (!definition.IsEnabled && state != TriggerState.Paused)
+        {
+            await scheduler.PauseTrigger(key, cancellationToken);
+        }
+    }
 
-        /// <inheritdoc/>
-        public async Task<DateTimeOffset?> GetNextFireTimeUtcAsync(string jobName, string triggerName)
+    private static async Task<IJobDetail> GetOrCreateJobAsync(IScheduler scheduler, string templateName,
+        CancellationToken cancellationToken = default)
+    {
+        var key = new JobKey(templateName, templateName);
+        var job = await scheduler.GetJobDetail(key, cancellationToken);
+        if (job is null)
         {
-            var scheduler = await this.schedulerFactory.GetScheduler();
-            var trigger =  await scheduler.GetTrigger(new TriggerKey(triggerName, jobName));           
-            return trigger.NextFireTimeUtc;
+            job = JobBuilder.Create<ProcessTriggerJob>().WithIdentity(key).StoreDurably(true)
+                .UsingJobData("template-name", templateName).Build();
+            await scheduler.AddJob(job, new AddJobOptions { Replace = true }, cancellationToken);
         }
+        return job;
+    }
 
-        /// <inheritdoc/>      
-        public async Task PauseTriggerAsync(string jobName, string triggerName)
-        {
-            var scheduler = await this.schedulerFactory.GetScheduler();                     
-            await scheduler.PauseTrigger(new TriggerKey(triggerName, jobName));
-            logger.LogInformation("Trigger {0} was paused for job {1}", jobName, triggerName);
-        }
+    /// <inheritdoc/>
+    public async Task RunTriggerAsync(SessionTemplate template, SessionTrigger trigger)
+    {
+        var scheduler = await schedulerFactory.GetScheduler();
+        var job = await GetOrCreateJobAsync(scheduler, template.Name);
+        var oneTimeTrigger = TriggerBuilder.Create()
+            .WithIdentity($"{trigger.Name}-{Guid.NewGuid():N}", template.Name)
+            .UsingJobData("trigger-name", trigger.Name)
+            .UsingJobData("handler-key", trigger.Handler)
+            .UsingJobData("handler-arguments", trigger.Parameters.ToCommaSeperateString())
+            .UsingJobData("agent-group", trigger.Group)
+            .ForJob(job).StartNow().Build();
+        await scheduler.ScheduleJob(oneTimeTrigger);
+        logger.LogInformation("Ad hoc trigger {TriggerKey} was scheduled", oneTimeTrigger.Key);
+    }
 
-        /// <inheritdoc/>
-        public async Task ResumeTriggerAsync(string jobName, string triggerName)
-        {
-            var scheduler = await this.schedulerFactory.GetScheduler();         
-            await scheduler.ResumeTrigger(new TriggerKey(triggerName, jobName));
-            logger.LogInformation("Trigger {0} was resumed for job {1}", jobName, triggerName);
-        }
-
-        /// <inheritdoc/>
-        public async Task PauseJobAsync(string jobName)
-        {
-            var scheduler = await this.schedulerFactory.GetScheduler();
-            await scheduler.PauseJob(new JobKey(jobName));
-            logger.LogInformation("Job {0} was paused", jobName);
-        }
-
-        /// <inheritdoc/>
-        public async Task ResumeJobAsync(string jobName)
-        {
-            var scheduler = await this.schedulerFactory.GetScheduler();         
-            await scheduler.ResumeJob(new JobKey(jobName));
-            logger.LogInformation("Job {0} was resumed", jobName);
-        }
+    /// <inheritdoc/>
+    public async Task<DateTimeOffset?> GetNextFireTimeUtcAsync(string jobName, string triggerName)
+    {
+        var scheduler = await schedulerFactory.GetScheduler();
+        var trigger = await scheduler.GetTrigger(new TriggerKey(triggerName, jobName));
+        return trigger?.NextFireTimeUtc;
     }
 }
