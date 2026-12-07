@@ -106,16 +106,18 @@ public class TestCaseRepository : ITestCaseRepository
     public async Task AddTestCasesAsync(string projectId, string projectVersion, IEnumerable<TestCase> tests, CancellationToken cancellationToken)
     {
         Guard.Argument(tests).NotNull();
-        if (tests.Any())
+        var clonedTests = tests.ToList();
+        if (clonedTests.Count > 0)
         {
-            foreach (var test in tests)
+            foreach (var test in clonedTests)
             {
                 test.ProjectId = projectId;
                 test.ProjectVersion = projectVersion;
             }
 
             //we don't update fixture to add entry as this method is called when creating a new revision of project and fixture will already have an entry
-            await testsCollection.InsertManyAsync(tests, new InsertManyOptions(), cancellationToken).ConfigureAwait(false);
+            var destinationFilter = ProjectVersionFilter.For<TestCase>(projectId, projectVersion, x => x.ProjectId, x => x.ProjectVersion);
+            await VersionCloneBatchWriter.InsertOrVerifyAsync(testsCollection, clonedTests, destinationFilter, cancellationToken).ConfigureAwait(false);
         }
     }
 

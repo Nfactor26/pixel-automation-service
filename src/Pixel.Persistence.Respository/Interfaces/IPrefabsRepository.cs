@@ -42,16 +42,6 @@ namespace Pixel.Persistence.Respository
         Task AddPrefabAsync(PrefabProject prefabProject, CancellationToken cancellationToken);
 
         /// <summary>
-        /// Add a new version of a prefab
-        /// </summary>
-        /// <param name="prefabId"></param>
-        /// <param name="newVersion"></param>
-        /// <param name="cloneFrom"></param>
-        /// <param name="cancellationToken"></param>
-        /// <returns></returns>
-        Task AddPrefabVersionAsync(string prefabId, VersionInfo newVersion, VersionInfo cloneFrom, CancellationToken cancellationToken);
-
-        /// <summary>
         /// Update an existing version of prefab
         /// </summary>
         /// <param name="prefabId"></param>

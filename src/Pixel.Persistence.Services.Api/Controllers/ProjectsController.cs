@@ -19,16 +19,18 @@ namespace Pixel.Persistence.Services.Api.Controllers
     {
         private readonly ILogger<ProjectsController> logger;
         private readonly IProjectsRepository projectRepository;
+        private readonly IVersionCloneService versionCloneService;
 
         /// <summary>
         /// constructor
         /// </summary>
         /// <param name="logger"></param>
         /// <param name="projectRepository"></param>
-        public ProjectsController(ILogger<ProjectsController> logger, IProjectsRepository projectRepository)
+        public ProjectsController(ILogger<ProjectsController> logger, IProjectsRepository projectRepository, IVersionCloneService versionCloneService)
         {
             this.logger = Guard.Argument(logger).NotNull().Value;
             this.projectRepository = Guard.Argument(projectRepository).NotNull().Value;
+            this.versionCloneService = Guard.Argument(versionCloneService).NotNull().Value;
         }
 
         [HttpGet("id/{projectId}")]
@@ -107,7 +109,7 @@ namespace Pixel.Persistence.Services.Api.Controllers
                 Guard.Argument(request, nameof(request)).NotNull();
                 Guard.Argument(request, nameof(request)).Require(r => r.NewVersion != null, r => "NewVersion is required");
                 Guard.Argument(request, nameof(request)).Require(r => r.CloneFrom != null, r => "CloneFrom is required");
-                await projectRepository.AddProjectVersionAsync(projectId, request.NewVersion, request.CloneFrom, CancellationToken.None);
+                await versionCloneService.CloneProjectVersionAsync(projectId, request.NewVersion, request.CloneFrom, CancellationToken.None);
                 return Ok(request.NewVersion);
             }
             catch (Exception ex)

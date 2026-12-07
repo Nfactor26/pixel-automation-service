@@ -48,8 +48,8 @@ public sealed class SchedulingRepositoryTests
         Assert.That(capture.RenderSort()[nameof(SessionTemplate.Name)].AsInt32, Is.EqualTo(-1));
     }
 
-    [Test(Description = "Targets the template by ID and pushes the supplied trigger into its trigger list.")]
-    public async Task TemplateRepository_AddTrigger_PersistsTheTriggerForTheRequestedTemplate()
+    [Test(Description = "Persists the proposed trigger list for the requested template ID.")]
+    public async Task TemplateRepository_ReplaceTriggers_PersistsTheTriggerForTheRequestedTemplate()
     {
         var collection = new MongoCollectionHarness<SessionTemplate>();
         collection.CaptureUpdate();
@@ -58,7 +58,7 @@ public sealed class SchedulingRepositoryTests
         var template = new SessionTemplate { Id = "507f1f77bcf86cd799439011" };
         var trigger = new CronSessionTrigger { Name = "nightly", CronExpression = "0 0 0 * * ?" };
 
-        await repository.AddTriggerAsync(template, trigger);
+        Assert.That(await repository.TryReplaceTriggersAsync(template, [trigger]), Is.True);
 
         var filter = collection.RenderCapturedFilter();
         var update = collection.RenderCapturedUpdate();

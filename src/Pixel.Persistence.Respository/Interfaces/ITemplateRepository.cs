@@ -2,6 +2,7 @@
 using Pixel.Persistence.Core.Request;
 using Pixel.Persistence.Core.Response;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Pixel.Persistence.Respository
@@ -33,10 +34,11 @@ namespace Pixel.Persistence.Respository
         Task<PagedList<SessionTemplate>> GetTemplatesAsync(GetTemplatesRequest queryParameter);
 
         /// <summary>
-        /// Get all the <see cref="SessionTemplate"/> stored in database
+        /// Reads all stored templates, including their trigger settings.
         /// </summary>
-        /// <returns></returns>
-        Task<IEnumerable<SessionTemplate>> GetAllTemplatesAsync();
+        /// <param name="cancellationToken">Cancels the database query and result enumeration.</param>
+        /// <returns>The stored templates used for listings or scheduler reconciliation.</returns>
+        Task<IEnumerable<SessionTemplate>> GetAllTemplatesAsync(CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Add a new <see cref="SessionTemplate"/>
@@ -60,50 +62,13 @@ namespace Pixel.Persistence.Respository
         Task<bool> TryDeleteTemplateAsync(string id);
 
         /// <summary>
-        /// Add a new trigger to the template
+        /// Saves the proposed trigger list and advances the template revision in one MongoDB update.
         /// </summary>
-        /// <param name="template"></param>
-        /// <param name="trigger"></param>
-        /// <returns></returns>
-        Task AddTriggerAsync(SessionTemplate template, SessionTrigger trigger);
-
-        /// <summary>
-        /// Delete an existing trigger from template
-        /// </summary>
-        /// <param name="template"></param>
-        /// <param name="trigger"></param>
-        /// <returns></returns>
-        Task DeleteTriggerAsync(SessionTemplate template, SessionTrigger trigger);
-
-        /// <summary>
-        /// Pause all the triggers for a given template
-        /// </summary>
-        /// <param name="templateName"></param>
-        /// <returns></returns>
-        Task PauseTemplateAsync(string templateName);
-
-        /// <summary>
-        /// Resume all the triggers for a given template
-        /// </summary>
-        /// <param name="templateName"></param>
-        /// <returns></returns>
-        Task ResumeTemplateAsync(string templateName);
-       
-        /// <summary>
-        /// Set IsEnabled for a given trigger to false
-        /// </summary>
-        /// <param name="templateName"></param>
-        /// <param name="triggerName"></param>
-        /// <returns></returns>
-        Task PauseTriggerAsync(string templateName, string triggerName);
-
-        /// <summary>
-        /// Set IsEnabled for a given trigger to true
-        /// </summary>
-        /// <param name="templateName"></param>
-        /// <param name="triggerName"></param>
-        /// <returns></returns>
-        Task ResumeTriggerAsync(string templateName, string triggerName);
+        /// <remarks>Use the revision from the template read before applying the requested add, edit, delete, or enablement change.</remarks>
+        /// <param name="template">The template snapshot providing the identifier and expected revision.</param>
+        /// <param name="triggers">The entire desired list after applying the requested change.</param>
+        /// <returns><see langword="true"/> if saved, or <see langword="false"/> if the template was removed or its revision changed.</returns>
+        Task<bool> TryReplaceTriggersAsync(SessionTemplate template, IReadOnlyList<SessionTrigger> triggers);
 
     }
 }

@@ -82,13 +82,13 @@ public interface IApplicationRepository
     Task DeleteControlFromScreen(string applicationId,  string controlId, string screenId);
 
     /// <summary>
-    /// Move control from one screen to another
+    /// Atomically assigns the control to the destination screen and removes it from other screens in the application.
     /// </summary>
-    /// <param name="applicationId"></param>    
-    /// <param name="controlId"></param>
-    /// <param name="targetScreenId"></param>
-    /// <returns></returns>
-    Task MoveControlToScreen(string applicationId, string controlId, string targetScreenId);
+    /// <param name="applicationId">The application that owns the screens.</param>
+    /// <param name="controlId">The control to move.</param>
+    /// <param name="targetScreenId">The destination screen.</param>
+    /// <returns><see langword="true"/> if the destination was found, including a repeated move. Otherwise, <see langword="false"/> and membership is preserved.</returns>
+    Task<bool> MoveControlToScreen(string applicationId, string controlId, string targetScreenId);
 
     /// <summary>
     /// Get the screen id for a control to which it belongs
@@ -117,13 +117,13 @@ public interface IApplicationRepository
     Task DeletePrefabFromScreen(string applicationId, string prefabId, string screenId);
 
     /// <summary>
-    /// Move Prefab from one screen to another
+    /// Atomically assigns the prefab to the destination screen and removes it from other screens in the application.
     /// </summary>
-    /// <param name="applicationId"></param>
-    /// <param name="prefabId"></param>
-    /// <param name="targetScreenId"></param>
-    /// <returns></returns>
-    Task MovePrefabToScreen(string applicationId, string prefabId, string targetScreenId);
+    /// <param name="applicationId">The application that owns the screens.</param>
+    /// <param name="prefabId">The prefab to move.</param>
+    /// <param name="targetScreenId">The destination screen.</param>
+    /// <returns><see langword="true"/> if the destination was found, including a repeated move. Otherwise, <see langword="false"/> and membership is preserved.</returns>
+    Task<bool> MovePrefabToScreen(string applicationId, string prefabId, string targetScreenId);
 
     /// <summary>
     /// Get the screen id for a prefab to which it belongs

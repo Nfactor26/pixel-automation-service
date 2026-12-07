@@ -6,8 +6,8 @@ using Pixel.Persistence.Core.Models;
 using Pixel.Persistence.Core.Request;
 using Pixel.Persistence.Respository;
 using Pixel.Persistence.Services.Api.Jobs;
+using Pixel.Persistence.Services.Api.Services;
 using System;
-using System.Linq;
 using System.Threading.Tasks;
 
 namespace Pixel.Persistence.Services.Api.Controllers
@@ -19,115 +19,56 @@ namespace Pixel.Persistence.Services.Api.Controllers
         private readonly ILogger logger;      
         private readonly ITemplateRepository templateRepository;
         private readonly IJobManager jobManager;
+        private readonly ITriggerAdministrationService triggerAdministration;
 
         /// <summary>
         /// constructor
         /// </summary>
         /// <param name="logger"></param>
-        /// <param name="schedulerFactory"></param>
         /// <param name="templateRepository"></param>
         /// <param name="jobManager"></param>
+        /// <param name="triggerAdministration">Validates and saves trigger changes, then requests reconciliation.</param>
         public TriggersController(ILogger<TriggersController> logger, 
-            ITemplateRepository templateRepository, IJobManager jobManager)
+            ITemplateRepository templateRepository, IJobManager jobManager, ITriggerAdministrationService triggerAdministration)
         {
             this.logger = Guard.Argument(logger, nameof(logger)).NotNull().Value;           
             this.templateRepository = Guard.Argument(templateRepository, nameof(templateRepository)).NotNull().Value;   
             this.jobManager = Guard.Argument(jobManager, nameof(jobManager)).NotNull().Value;
+            this.triggerAdministration = Guard.Argument(triggerAdministration, nameof(triggerAdministration)).NotNull().Value;
         }
 
         /// <summary>
-        /// Add a new trigger to template
+        /// Appends a trigger to the template's saved trigger list.
         /// </summary>
-        /// <param name="addTriggerRequest"></param>
-        /// <returns></returns>
+        /// <param name="addTriggerRequest">The template identifier and the trigger to add.</param>
+        /// <returns>The save result, including a conflict if another request updated the trigger list first.</returns>
         [HttpPost("add")]
         public async Task<IActionResult> AddTriggerToTemplate([FromBody] AddTriggerRequest addTriggerRequest)
         {
-            Guard.Argument(addTriggerRequest, nameof(addTriggerRequest)).NotNull();
-            var template = await templateRepository.GetTemplateByIdAsync(addTriggerRequest.TemplateId);
-            if (template != null)
-            {
-                if (template.Triggers.Any(a => a.Equals(addTriggerRequest.Trigger)))
-                {
-                    return BadRequest(new BadRequestResponse(new[] { "Trigger with same details already exists for template" }));
-                }
-                await templateRepository.AddTriggerAsync(template, addTriggerRequest.Trigger);
-                logger.LogInformation("A new trigger @{0} was added to template {1}", addTriggerRequest.Trigger, template.Name);
-                if (addTriggerRequest.Trigger is CronSessionTrigger cronSessionTrigger && cronSessionTrigger.IsEnabled)
-                {
-                    try
-                    {
-                        await jobManager.AddCronJobAsync(template, cronSessionTrigger);
-                    }
-                    catch (Exception ex)
-                    {
-                        logger.LogError(ex, "An error occured while trying to schedule a new job for trigger : {0} beloning to template {1}", cronSessionTrigger.Name, template.Name);
-                        return Problem($"An error occured while trying to schedule job for trigger. {ex.Message}");
-                    }
-                }
-                return Ok();
-            }
-            return NotFound(new NotFoundResponse($"Template with Id: {addTriggerRequest.TemplateId} not found."));
-
+            return MapAdministrationResult(await triggerAdministration.AddTriggerAsync(addTriggerRequest));
         }
 
         /// <summary>
-        /// Update details of an existing trigger
+        /// Replaces an existing trigger in the saved list with its edited definition.
         /// </summary>
-        /// <param name="updateTriggerRequest"></param>
-        /// <returns></returns>
+        /// <param name="updateTriggerRequest">The template identifier, the original trigger, and its replacement.</param>
+        /// <returns>The save result, including a conflict if another request updated the trigger list first.</returns>
         [HttpPut("update")]
         public async Task<IActionResult> UpdateTriggerForTemplate([FromBody] UpdateTriggerRequest updateTriggerRequest)
         {
-            Guard.Argument(updateTriggerRequest, nameof(updateTriggerRequest)).NotNull();
-            var template = await templateRepository.GetTemplateByIdAsync(updateTriggerRequest.TemplateId);
-            if (template != null)
-            {
-                if (template.Triggers.Any(a => a.Equals(updateTriggerRequest.Original)))
-                {
-                    await templateRepository.DeleteTriggerAsync(template, updateTriggerRequest.Original);
-                    await jobManager.DeleteTriggerAsync(template, updateTriggerRequest.Original);
-                    await templateRepository.AddTriggerAsync(template, updateTriggerRequest.Updated);
-                    if (updateTriggerRequest.Updated is CronSessionTrigger cronSessionTrigger)
-                    {
-                        await jobManager.AddCronJobAsync(template, cronSessionTrigger);
-                    }
-                    return Ok();
-                }
-                return NotFound(new NotFoundResponse($"No matching trigger was found to  update"));
-            }
-            return NotFound(new NotFoundResponse($"Template with Id: {updateTriggerRequest.TemplateId} not found."));
+            return MapAdministrationResult(await triggerAdministration.EditTriggerAsync(updateTriggerRequest));
         }
 
         /// <summary>
-        /// Delete an existing trigger
+        /// Removes the named trigger from the template's saved trigger list.
         /// </summary>
-        /// <param name="templateId"></param>
-        /// <param name="triggerName"></param>
-        /// <returns></returns>
+        /// <param name="templateId">The template that owns the trigger.</param>
+        /// <param name="triggerName">The name of the trigger to remove.</param>
+        /// <returns>The save result, including a conflict if another request updated the trigger list first.</returns>
         [HttpDelete("delete/{templateId}/{triggerName}")]
         public async Task<IActionResult> DeleteTriggerFromTemplate(string templateId, string triggerName)
         {
-            Guard.Argument(templateId, nameof(templateId)).NotNull().NotEmpty();
-            Guard.Argument(triggerName, nameof(triggerName)).NotNull().NotEmpty();
-            var template = await templateRepository.GetTemplateByIdAsync(templateId);
-            if (template != null)
-            {
-                if (template.Triggers.Any(a => a.Name.Equals(triggerName)))
-                {
-                    var triggerToDelete = template.Triggers.First(t => t.Name.Equals(triggerName));
-                    await templateRepository.DeleteTriggerAsync(template, triggerToDelete);
-                    logger.LogInformation("Deleted trigger {0} from template {1}", triggerToDelete.Name, template.Name);
-                    bool wasJobDeleted = await jobManager.DeleteTriggerAsync(template, triggerToDelete);
-                    if (!wasJobDeleted)
-                    {
-                        return NotFound(new NotFoundResponse($"Trigger was deleted. However, job associated with trigger could not be deleted."));
-                    }
-                    return Ok();
-                }
-                return NotFound(new NotFoundResponse($"No matching trigger was found to  delete"));
-            }
-            return NotFound(new NotFoundResponse($"Template with Id: {templateId} not found."));
+            return MapAdministrationResult(await triggerAdministration.DeleteTriggerAsync(templateId, triggerName));
         }
 
         /// <summary>
@@ -174,13 +115,11 @@ namespace Pixel.Persistence.Services.Api.Controllers
         /// <param name="triggerName"></param>
         /// <returns></returns>
         [HttpGet("pause/{jobName}/{triggerName}")]
-        public async Task<ActionResult> PauseTriggerAsync(string jobName, string triggerName)
+        public async Task<IActionResult> PauseTriggerAsync(string jobName, string triggerName)
         {
             Guard.Argument(jobName, nameof(jobName)).NotNull().NotEmpty();
             Guard.Argument(triggerName, nameof(triggerName)).NotNull().NotEmpty();
-            await jobManager.PauseTriggerAsync(jobName, triggerName);
-            await templateRepository.PauseTriggerAsync(jobName, triggerName);
-            return Ok();
+            return MapStateAdministrationResult(await triggerAdministration.PauseTriggerAsync(jobName, triggerName));
         }
 
         /// <summary>
@@ -190,13 +129,11 @@ namespace Pixel.Persistence.Services.Api.Controllers
         /// <param name="triggerName"></param>
         /// <returns></returns>
         [HttpGet("resume/{jobName}/{triggerName}")]
-        public async Task<ActionResult> ResumeTriggerAsync(string jobName, string triggerName)
+        public async Task<IActionResult> ResumeTriggerAsync(string jobName, string triggerName)
         {
             Guard.Argument(jobName, nameof(jobName)).NotNull().NotEmpty();
             Guard.Argument(triggerName, nameof(triggerName)).NotNull().NotEmpty();
-            await jobManager.ResumeTriggerAsync(jobName, triggerName);
-            await templateRepository.ResumeTriggerAsync(jobName, triggerName);
-            return Ok();
+            return MapStateAdministrationResult(await triggerAdministration.ResumeTriggerAsync(jobName, triggerName));
         }
 
         /// <summary>
@@ -205,12 +142,9 @@ namespace Pixel.Persistence.Services.Api.Controllers
         /// <param name="jobName"></param>
         /// <returns></returns>
         [HttpGet("pause/{jobName}")]
-        public async Task<ActionResult> PauseJobAsync(string jobName)
+        public async Task<IActionResult> PauseJobAsync(string jobName)
         {
-            Guard.Argument(jobName, nameof(jobName)).NotNull().NotEmpty();           
-            await jobManager.PauseJobAsync(jobName);
-            await templateRepository.PauseTemplateAsync(jobName);
-            return Ok();
+            return MapStateAdministrationResult(await triggerAdministration.PauseTemplateAsync(jobName));
         }
 
         /// <summary>
@@ -219,12 +153,29 @@ namespace Pixel.Persistence.Services.Api.Controllers
         /// <param name="jobName"></param>
         /// <returns></returns>
         [HttpGet("resume/{jobName}")]
-        public async Task<ActionResult> ResumeJobAsync(string jobName)
+        public async Task<IActionResult> ResumeJobAsync(string jobName)
         {
-            Guard.Argument(jobName, nameof(jobName)).NotNull().NotEmpty();          
-            await jobManager.ResumeJobAsync(jobName);
-            await templateRepository.ResumeTemplateAsync(jobName);
-            return Ok();
+            return MapStateAdministrationResult(await triggerAdministration.ResumeTemplateAsync(jobName));
+        }
+
+        private IActionResult MapAdministrationResult(TriggerAdministrationResult result)
+        {
+            return result.Outcome switch
+            {
+                TriggerAdministrationOutcome.Applied => Ok(),
+                TriggerAdministrationOutcome.TemplateNotFound or TriggerAdministrationOutcome.TriggerNotFound => NotFound(new NotFoundResponse(result.Message)),
+                TriggerAdministrationOutcome.RevisionConflict => Conflict(new BadRequestResponse(new[] { result.Message })),
+                TriggerAdministrationOutcome.DuplicateTrigger or TriggerAdministrationOutcome.InvalidCronExpression => BadRequest(new BadRequestResponse(new[] { result.Message })),
+                _ => Problem(result.Message, statusCode: 500)
+            };
+        }
+
+        private IActionResult MapStateAdministrationResult(TriggerAdministrationResult result)
+        {
+            if (result.Outcome == TriggerAdministrationOutcome.Applied)
+                return Ok();
+            // Let the existing exception middleware handle state changes that could not be applied.
+            throw new InvalidOperationException(result.Message);
         }
     }
 }

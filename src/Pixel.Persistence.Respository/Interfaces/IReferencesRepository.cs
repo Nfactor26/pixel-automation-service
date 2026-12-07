@@ -149,14 +149,15 @@ public interface IReferencesRepository
     Task AddDataSourceToGroupAsync(string projectId, string projectVersion, string groupName, string testDataSourceId);
 
     /// <summary>
-    /// Move data source from one group to another
+    /// Atomically moves a data source between groups in one project-version references document.
     /// </summary>
-    /// <param name="projectId"></param>
-    /// <param name="projectVersion"></param>
-    /// <param name="testDataSourceId"></param>
-    /// <param name="currentGroup"></param>
-    /// <param name="newGroup"></param>
-    /// <returns></returns>
+    /// <remarks>A repeated request succeeds when the destination already contains the data source.</remarks>
+    /// <param name="projectId">The project that owns the group structure.</param>
+    /// <param name="projectVersion">The version that owns the group structure.</param>
+    /// <param name="testDataSourceId">The data source to move.</param>
+    /// <param name="currentGroup">The expected source group.</param>
+    /// <param name="newGroup">The existing destination group.</param>
+    /// <exception cref="System.InvalidOperationException">The destination is missing, or neither specified group contains the data source.</exception>
     Task MoveDataSourceToGroupAsync(string projectId, string projectVersion, string testDataSourceId, string currentGroup, string newGroup);
 
     /// <summary>

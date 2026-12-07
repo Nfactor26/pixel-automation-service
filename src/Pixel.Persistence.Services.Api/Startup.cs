@@ -90,6 +90,7 @@ namespace Pixel.Persistence.Services.Api
             services.AddTransient<IApplicationRepository, ApplicationRepository>();
             services.AddTransient<IControlRepository, ControlRepository>();
             services.AddTransient<IProjectsRepository, ProjectsRepository>();
+            services.AddTransient<IVersionCloneService, VersionCloneService>();
             services.AddTransient<IReferencesRepository, ReferencesRepository>();          
             services.AddTransient<IProjectFilesRepository, ProjectFilesRepository>();
             services.AddTransient<IPrefabFilesRepository, PrefabFilesRepository>();
@@ -98,6 +99,7 @@ namespace Pixel.Persistence.Services.Api
             services.AddTransient<ITestDataRepository, TestDataRepository>();           
             services.AddTransient<IPrefabsRepository, PrefabsRepository>();
             services.AddTransient<ITemplateRepository, TemplateRepository>();
+            services.AddTransient<ITriggerAdministrationService, TriggerAdministrationService>();
             services.AddTransient<ITemplateHandlerRepository, TemplateHandlerRepository>();
             services.AddTransient<IComposeFilesRepository, ComposeFilesRepository>();
 
@@ -124,7 +126,8 @@ namespace Pixel.Persistence.Services.Api
             });
        
             services.AddHostedService<StatisticsProcessorService>();
-            services.AddHostedService<QuartzJobBuilderService>();
+            services.AddSingleton<QuartzJobBuilderService>();
+            services.AddHostedService(sp => sp.GetRequiredService<QuartzJobBuilderService>());
             services.AddHostedService<AddHandlersService>();
             services.AddHostedService<PurgeDataService>();
         }

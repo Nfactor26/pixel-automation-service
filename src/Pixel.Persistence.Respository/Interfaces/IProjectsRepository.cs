@@ -42,16 +42,6 @@ public interface IProjectsRepository
     /// Add or update a version of a Project
     /// </summary>
     /// <param name="projectId"></param>
-    /// <param name="newVersion"></param>
-    /// <param name="cloneFrom"></param>
-    /// <param name="cancellationToken"></param>
-    /// <returns></returns>
-    Task AddProjectVersionAsync(string projectId, VersionInfo newVersion, VersionInfo cloneFrom, CancellationToken cancellationToken);
-
-    /// <summary>
-    /// Add or update a version of a Project
-    /// </summary>
-    /// <param name="projectId"></param>
     /// <param name="version"></param>    
     /// <param name="cancellationToken"></param>
     /// <returns></returns>

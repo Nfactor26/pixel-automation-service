@@ -57,13 +57,13 @@ public interface ITestCaseRepository
     Task AddTestCaseAsync(string projectId, string projectVersion, TestCase testCase, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Add multiple TestCases to a given version of project
+    /// Copies a batch of test cases into a destination project version.
     /// </summary>
-    /// <param name="projectId"></param>
-    /// <param name="projectVersion"></param>
-    /// <param name="tests"></param>
-    /// <param name="cancellationToken"></param>
-    /// <returns></returns>
+    /// <remarks>Supplied test cases carry stable clone IDs. Identical existing copies are reused, and the cloned fixtures already contain test membership.</remarks>
+    /// <param name="projectId">The project that owns the destination.</param>
+    /// <param name="projectVersion">The destination version.</param>
+    /// <param name="tests">The test cases to copy. An empty batch is skipped.</param>
+    /// <param name="cancellationToken">Cancels database operations.</param>
     Task AddTestCasesAsync(string projectId, string projectVersion, IEnumerable<TestCase> tests, CancellationToken cancellationToken);
 
     /// <summary>

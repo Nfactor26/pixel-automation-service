@@ -12,6 +12,7 @@ using Pixel.Persistence.Respository;
 using Pixel.Persistence.Respository.Interfaces;
 using Pixel.Persistence.Services.Api.Controllers;
 using Pixel.Persistence.Services.Api.Jobs;
+using Pixel.Persistence.Services.Api.Services;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -165,7 +166,9 @@ public class ExecutionControllersTests
         var trigger = new CronSessionTrigger { Name = "nightly", Handler = "handler", Group = "agents", CronExpression = "0 0 0 * * ?" };
         var template = new SessionTemplate { Id = "template", Triggers = { trigger } };
         templates.GetTemplateByIdAsync(template.Id).Returns(template);
-        var controller = new TriggersController(NullLogger<TriggersController>.Instance, templates, jobs);
+        using var scheduling = new QuartzJobBuilderService(NullLogger<QuartzJobBuilderService>.Instance, templates, jobs);
+        var administration = new TriggerAdministrationService(templates, scheduling);
+        var controller = new TriggersController(NullLogger<TriggersController>.Instance, templates, jobs, administration);
 
         var result = await controller.AddTriggerToTemplate(new AddTriggerRequest(template.Id, trigger));
 
@@ -181,7 +184,7 @@ public class ExecutionControllersTests
         var template = new SessionTemplate { Id = "template" };
         templates.GetTemplateByIdAsync(template.Id).Returns(template);
         var trigger = new CronSessionTrigger { Name = "manual" };
-        var controller = new TriggersController(NullLogger<TriggersController>.Instance, templates, jobs);
+        var controller = new TriggersController(NullLogger<TriggersController>.Instance, templates, jobs, Substitute.For<ITriggerAdministrationService>());
 
         var result = await controller.RunTriggerAsync(new RunTriggerRequest(template.Id, trigger));
 

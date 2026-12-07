@@ -9,6 +9,7 @@ using Pixel.Persistence.Respository;
 using Pixel.Persistence.Respository.Interfaces;
 using Pixel.Persistence.Tests.Infrastructure;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -68,15 +69,19 @@ public sealed class ProjectScopedRepositoryCoverageTests
         await repository.DeleteDataSourceAsync("p", "1.0", "data");
         await repository.MoveDataSourceToGroupAsync("p", "1.0", "other", "old", "new");
 
-        Assert.That(updates, Has.Count.EqualTo(12));
+        Assert.That(updates, Has.Count.EqualTo(11));
         foreach (var (filter, _) in updates)
         {
             var rendered = filter.Render(Args<ProjectReferences>());
-            Assert.That(rendered["ProjectId"].AsString, Is.EqualTo("p"));
-            Assert.That(rendered["ProjectVersion"].AsString, Is.EqualTo("1.0"));
+            var clauses = rendered.GetValue("$and", new BsonArray { rendered }).AsBsonArray;
+            Assert.That(clauses.Any(clause => clause.AsBsonDocument.GetValue("ProjectId", BsonNull.Value) == "p"), Is.True);
+            Assert.That(clauses.Any(clause => clause.AsBsonDocument.GetValue("ProjectVersion", BsonNull.Value) == "1.0"), Is.True);
         }
         Assert.That(updates.Select(pair => pair.Update.Render(Args<ProjectReferences>()).AsBsonDocument.ToJson()).Any(json => json.Contains("$push")), Is.True);
         Assert.That(updates.Select(pair => pair.Update.Render(Args<ProjectReferences>()).AsBsonDocument.ToJson()).Any(json => json.Contains("$pull")), Is.True);
+        var move = updates.Last().Update.Render(Args<ProjectReferences>()).AsBsonDocument;
+        Assert.That(move["$pull"]["TestDataSources.$[source].Collection"].AsString, Is.EqualTo("other"));
+        Assert.That(move["$addToSet"]["TestDataSources.$[destination].Collection"].AsString, Is.EqualTo("other"));
     }
 
     [TestCase(0, false, Description = "Reports that no control or prefab references are in use when the count is zero.")]
@@ -125,15 +130,20 @@ public sealed class ProjectScopedRepositoryCoverageTests
     [Test(Description = "Skips the write for an empty batch and sets the project and version on every inserted fixture.")]
     public async Task FixtureBulkAddSkipsEmptyInputAndScopesEveryInsertedFixture()
     {
-        var collection = Substitute.For<IMongoCollection<TestFixture>>();
+        var collection = CreateEmptyCloneDestination<TestFixture>();
         var repository = CreateFixtures(collection, Substitute.For<IMongoCollection<TestCase>>(), Substitute.For<IReferencesRepository>());
         await repository.AddFixturesAsync("p", "2.0", Array.Empty<TestFixture>(), CancellationToken.None);
         await collection.DidNotReceiveWithAnyArgs().InsertManyAsync(null, null, default);
 
-        var items = new[] { new TestFixture { FixtureId = "a" }, new TestFixture { FixtureId = "b" } };
+        var items = new[]
+        {
+            new TestFixture { Id = ObjectId.GenerateNewId().ToString(), FixtureId = "a" },
+            new TestFixture { Id = ObjectId.GenerateNewId().ToString(), FixtureId = "b" }
+        };
         await repository.AddFixturesAsync("p", "2.0", items, CancellationToken.None);
         Assert.That(items, Has.All.Matches<TestFixture>(x => x.ProjectId == "p" && x.ProjectVersion == "2.0"));
-        await collection.Received(1).InsertManyAsync(items, Arg.Any<InsertManyOptions>(), Arg.Any<CancellationToken>());
+        await collection.Received(1).InsertManyAsync(
+            Arg.Is<IEnumerable<TestFixture>>(batch => batch.SequenceEqual(items)), Arg.Any<InsertManyOptions>(), Arg.Any<CancellationToken>());
     }
 
     [Test(Description = "Updates editable fixture fields and increments the revision within the requested project and version.")]
@@ -255,15 +265,20 @@ public sealed class ProjectScopedRepositoryCoverageTests
     [Test(Description = "Skips empty batches and assigns the requested project and version to each inserted test.")]
     public async Task TestCaseBulkAddEmptyInputDoesNotWriteAndNonemptyInputGetsScope()
     {
-        var collection = Substitute.For<IMongoCollection<TestCase>>();
+        var collection = CreateEmptyCloneDestination<TestCase>();
         var repository = CreateCases(collection, Substitute.For<IMongoCollection<TestFixture>>());
         await repository.AddTestCasesAsync("p", "1.0", Array.Empty<TestCase>(), CancellationToken.None);
         await collection.DidNotReceiveWithAnyArgs().InsertManyAsync(null, null, default);
 
-        var tests = new[] { new TestCase { TestCaseId = "a" }, new TestCase { TestCaseId = "b" } };
+        var tests = new[]
+        {
+            new TestCase { Id = ObjectId.GenerateNewId().ToString(), TestCaseId = "a" },
+            new TestCase { Id = ObjectId.GenerateNewId().ToString(), TestCaseId = "b" }
+        };
         await repository.AddTestCasesAsync("p", "1.0", tests, CancellationToken.None);
         Assert.That(tests, Has.All.Matches<TestCase>(x => x.ProjectId == "p" && x.ProjectVersion == "1.0"));
-        await collection.Received(1).InsertManyAsync(tests, Arg.Any<InsertManyOptions>(), Arg.Any<CancellationToken>());
+        await collection.Received(1).InsertManyAsync(
+            Arg.Is<IEnumerable<TestCase>>(batch => batch.SequenceEqual(tests)), Arg.Any<InsertManyOptions>(), Arg.Any<CancellationToken>());
     }
 
     [Test(Description = "Soft-deletes the scoped test and removes its ID from the parent fixture.")]
@@ -321,14 +336,19 @@ public sealed class ProjectScopedRepositoryCoverageTests
     [Test(Description = "Rejects an empty data-source batch and assigns the project and version to every record in a populated batch.")]
     public async Task DataSourceBulkAddRejectsEmptyInputAndScopesMultipleRecords()
     {
-        var collection = Substitute.For<IMongoCollection<TestDataSource>>();
+        var collection = CreateEmptyCloneDestination<TestDataSource>();
         var repository = CreateData(collection, Substitute.For<IMongoCollection<TestCase>>(), Substitute.For<IReferencesRepository>());
         Assert.ThrowsAsync<ArgumentException>(() => repository.AddDataSourcesAsync("p", "1.0", Array.Empty<TestDataSource>(), CancellationToken.None));
 
-        var items = new[] { new TestDataSource { DataSourceId = "a" }, new TestDataSource { DataSourceId = "b" } };
+        var items = new[]
+        {
+            new TestDataSource { Id = ObjectId.GenerateNewId().ToString(), DataSourceId = "a" },
+            new TestDataSource { Id = ObjectId.GenerateNewId().ToString(), DataSourceId = "b" }
+        };
         await repository.AddDataSourcesAsync("p", "1.0", items, CancellationToken.None);
         Assert.That(items, Has.All.Matches<TestDataSource>(x => x.ProjectId == "p" && x.ProjectVersion == "1.0"));
-        await collection.Received(1).InsertManyAsync(items, Arg.Any<InsertManyOptions>(), Arg.Any<CancellationToken>());
+        await collection.Received(1).InsertManyAsync(
+            Arg.Is<IEnumerable<TestDataSource>>(batch => batch.SequenceEqual(items)), Arg.Any<InsertManyOptions>(), Arg.Any<CancellationToken>());
     }
 
     [Test(Description = "Updates editable data-source fields through the project, version, and data-source ID filter.")]
@@ -386,6 +406,21 @@ public sealed class ProjectScopedRepositoryCoverageTests
             Assert.That(rendered["ProjectVersion"].AsString, Is.EqualTo("1.0"));
             Assert.That(rendered["TestDataId"].AsString, Is.EqualTo("d"));
         });
+    }
+
+    private static IMongoCollection<T> CreateEmptyCloneDestination<T>()
+    {
+        var collection = Substitute.For<IMongoCollection<T>>();
+        var inserted = Array.Empty<T>();
+        collection.FindAsync(Arg.Any<FilterDefinition<T>>(), Arg.Any<FindOptions<T, T>>(), Arg.Any<CancellationToken>())
+            .Returns(_ => MongoCursorHarness.Create(inserted));
+        collection.InsertManyAsync(Arg.Any<IEnumerable<T>>(), Arg.Any<InsertManyOptions>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                inserted = call.Arg<IEnumerable<T>>().ToArray();
+                return Task.CompletedTask;
+            });
+        return collection;
     }
 
     private static ReferencesRepository CreateReferences(IMongoCollection<ProjectReferences> collection) =>
