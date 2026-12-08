@@ -151,4 +151,68 @@ public sealed class ApplicationRepositoryEmbeddedIntegrationTests
         Assert.That(application.Keys, Does.Not.Contain("Revision"));
         Assert.That(await repository.CheckApplicationExists("app-missing"), Is.False);
     }
+
+    [TestCase(false, Description = "A missing destination screen leaves the control on its source screen.")]
+    [TestCase(true, Description = "A missing destination screen leaves the prefab on its source screen.")]
+    public async Task MoveToMissingScreenPreservesSourceMembership(bool prefab)
+    {
+        var (repository, applicationId) = await SeedScreenMembershipAsync();
+
+        var moved = prefab
+            ? await repository.MovePrefabToScreen(applicationId, "prefab", "missing")
+            : await repository.MoveControlToScreen(applicationId, "control", "missing");
+
+        Assert.That(moved, Is.False);
+        Assert.That(await repository.GetScreenForControl(applicationId, "control"), Is.EqualTo("home"));
+        Assert.That(await repository.GetScreenForPrefab(applicationId, "prefab"), Is.EqualTo("home"));
+    }
+
+    [Test(Description = "Moves and removes a registered prefab with a distinct ID while preserving both screens' control membership.")]
+    public async Task ExistingPrefabMovesAndRemovesIndependentlyOfControls()
+    {
+        var (repository, applicationId) = await SeedScreenMembershipAsync();
+        var collection = database.GetCollection<BsonDocument>(settings.ApplicationsCollectionName);
+        var filter = Builders<BsonDocument>.Filter.Eq("ApplicationId", applicationId);
+
+        Assert.That(await repository.MovePrefabToScreen(applicationId, "prefab", "details"), Is.True);
+        Assert.That(await repository.MovePrefabToScreen(applicationId, "prefab", "details"), Is.True);
+
+        var moved = await collection.Find(filter).SingleAsync();
+        var movedScreens = moved["Screens"].AsBsonArray;
+        Assert.That(movedScreens.Single(screen => screen["ScreenId"] == "home")["AvailablePrefabs"].AsBsonArray, Is.Empty);
+        Assert.That(movedScreens.Single(screen => screen["ScreenId"] == "details")["AvailablePrefabs"].AsBsonArray,
+            Is.EqualTo(new BsonArray { "prefab" }));
+
+        await repository.DeletePrefabFromScreen(applicationId, "prefab", "details");
+
+        Assert.That(await repository.GetScreenForPrefab(applicationId, "prefab"), Is.Empty);
+        Assert.That(await repository.GetScreenForControl(applicationId, "control"), Is.EqualTo("home"));
+        Assert.That(await repository.GetScreenForControl(applicationId, "other-control"), Is.EqualTo("details"));
+    }
+
+    private async Task<(ApplicationRepository Repository, string ApplicationId)> SeedScreenMembershipAsync()
+    {
+        var applicationId = Guid.NewGuid().ToString("N");
+        var collection = database.GetCollection<BsonDocument>(settings.ApplicationsCollectionName);
+        await collection.InsertOneAsync(new BsonDocument
+        {
+            ["ApplicationId"] = applicationId,
+            ["Screens"] = new BsonArray
+            {
+                new BsonDocument
+                {
+                    ["ScreenId"] = "home", ["AvailableControls"] = new BsonArray { "control" },
+                    ["AvailablePrefabs"] = new BsonArray { "prefab" }
+                },
+                new BsonDocument
+                {
+                    ["ScreenId"] = "details", ["AvailableControls"] = new BsonArray { "other-control" },
+                    ["AvailablePrefabs"] = new BsonArray()
+                }
+            }
+        });
+        var repository = new ApplicationRepository(NullLogger<ApplicationRepository>.Instance, settings, database,
+            Substitute.For<IControlRepository>(), Substitute.For<IPrefabsRepository>());
+        return (repository, applicationId);
+    }
 }
